@@ -1,4 +1,3 @@
-version: "3"
 services:
   mbn-php5-4:
     container_name: mbn-php5-4
@@ -77,6 +76,12 @@ services:
     container_name: mbn-php8-4
     deploy: { resources: { limits: { memory: "32M" } } }
     build: { context: ".",  dockerfile: "docker/php8-4.dockerfile" }
+    volumes: [ ".:/var/www", "./php.ini:/usr/local/etc/php/php.ini" ]
+    networks: [ "mbn-network" ]
+  mbn-php8-5:
+    container_name: mbn-php8-5
+    deploy: { resources: { limits: { memory: "32M" } } }
+    build: { context: ".",  dockerfile: "docker/php8-5.dockerfile" }
     volumes: [ ".:/var/www", "./php.ini:/usr/local/etc/php/php.ini" ]
     networks: [ "mbn-network" ]
 networks:

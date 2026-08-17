@@ -68,7 +68,7 @@ $hashChanged = ($hashCurrent !== FileHelper::getCachedHash());
             <li>custom formatting: dot/comma separator, thousands separator, truncating trailing zeros</li>
             <li>strings in all these formats, e.g. "1 234.56" and "12,34" are properly parsed as non-integer numbers</li>
             <li>exception messages can be easily translated</li>
-            <li>compatibility: PHP 5.4+ (5.4-8.2 tested), JS ES3+ (IE6+)</li>
+            <li>compatibility: PHP 5.4+ (5.4-8.5 tested), JS ES3+ (IE6+)</li>
         </ul>
     </div>
     <div>Mbn is distributed under the <a href="https://github.com/mblajek/Mbn/blob/master/LICENSE.txt">MIT License</a>,
