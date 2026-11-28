@@ -86,6 +86,9 @@ function releaseMbn() {
             $stSpace = false;
         }
         $mbn_min_php_out = str_replace('extends\\Exception', 'extends \\Exception', $mbn_min_php_out);
+        $mbn_min_php_out = str_replace('implements\\JsonSerializable', 'implements \\JsonSerializable', $mbn_min_php_out);
+        //before PHP 8 attribute is a comment, so it has to end the line
+        $mbn_min_php_out = str_replace('#[\\ReturnTypeWillChange]', "#[\\ReturnTypeWillChange]\n", $mbn_min_php_out);
         eval(removePhpTag($mbn_min_php_out));
         $minPhpObj = json_decode(MbnTest::testMbnResult(false));
         if ($minPhpObj->status !== 'OK') {

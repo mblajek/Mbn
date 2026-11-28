@@ -332,9 +332,8 @@ var Mbn = (function () {
         };
         /**@param {*} n
          * @param {Mbn=} a
-         * @param {Object|boolean=} v
          * @return {Mbn}*/
-        var ppNewReset = function (n, a, v) {
+        var ppNewReset = function (n, a) {
             oi(MbnP);
             a._s = 0;
             a._d = mbn0d.slice();
@@ -369,9 +368,14 @@ var Mbn = (function () {
          * @return {Mbn}*/
         var ppNew0 = own(Object, "setPrototypeOf") ? (function (a) {
             return ppNewReset(0, a || Object.setPrototypeOf({}, mbn0));
-        }) : function (a) {
-            return ppNewReset(0, a || {__proto__: mbn0});
-        }
+        }) : (function () {
+            var F = function () {
+            };
+            F.prototype = mbn0;
+            return function (a) {
+                return ppNewReset(0, a || new F());
+            };
+        })();
         /**@param {number} n
          * @param {Mbn=} a
          * @return {Mbn}*/
@@ -431,9 +435,10 @@ var Mbn = (function () {
          * @param {Mbn=} a
          * @return {Mbn}*/
         var ppNewMbn = function (n, a) {
+            var s = n._s, d = n._d.slice();
             var mbn = ppNew0(a);
-            mbn._s = n._s;
-            mbn._d = n._d.slice();
+            mbn._s = s;
+            mbn._d = d;
             oi(mbn._d.length);
             return mbn;
         };
@@ -545,10 +550,10 @@ var Mbn = (function () {
                     b._d = b._d.slice(0, bl - MbnP + p + 1);
                 }
                 ppRoundLast(b);
-                bl = b._d.length;
-                if (bl - p > li) {
-                    b._d = b._d.slice(bl - p - li);
+                while (b._d.length - p > 1 && b._d[0] === 0) {
+                    b._d.shift();
                 }
+                li = b._d.length - p;
                 v = b;
             }
             var di = v._d.slice(0, li);
@@ -897,13 +902,14 @@ var Mbn = (function () {
                 throwMbnErr("sqrt.negative_value", a);
             }
             if (r._s === 1) {
-                var mbn2 = ppNewInt(2), diff = mbn0, lastDiff, cnt = 0;
+                var mbn2 = ppNewInt(2), cmp = 0, lastCmp, lastR, cnt = 0;
                 do {
-                    lastDiff = diff;
-                    diff = pfSub(r, pfDiv(pfAdd(r, pfDiv(t, r)), mbn2));
-                    r = pfSub(r, diff)
-                    cnt += (diff._s * lastDiff._s === -1) ? 1 : 0;
-                } while (diff._s !== 0 && cnt < 4);
+                    lastR = r;
+                    lastCmp = cmp;
+                    r = pfDiv(pfAdd(r, pfDiv(t, r)), mbn2);
+                    cmp = pfCmp(lastR, r, mbn0);
+                    cnt += (cmp * lastCmp === -1) ? 1 : 0;
+                } while (cmp === 1 || (cmp === -1 && cnt < 4));
                 ppRoundLast(r);
             }
             return r
@@ -931,7 +937,7 @@ var Mbn = (function () {
             }
             var dd = 0;
             var cdd = 0;
-            var r = mbn1;
+            var r = ppNewMbn(mbn1);
             while (!pfIsInt(rx)) {
                 rx._d.push(0);
                 ppCarry(rx);
@@ -984,7 +990,7 @@ var Mbn = (function () {
             }
             if (!(ioArr(ar))) {
                 asum = ppNewAny(ar);
-                if (!asum.isInt()) {
+                if (!pfIsInt(asum)) {
                     throwMbnErr("split.invalid_part_count", ar);
                 }
                 n = pfToNumber(asum);
@@ -1037,11 +1043,6 @@ var Mbn = (function () {
         var pfDiv100 = function (a) {
             return pfDiv(a, ppNewInt(100));
         };
-        /**@param {Mbn} a
-         * @return {Mbn}*/
-        var pfZero = function (a) {
-            return ppNewInt((a._s === 0) ? 1 : 0);
-        };
         var fnReduce = {
             set: pfAdd, abs: pfAbs, inva: pfInva, invm: pfInvm, ceil: pfCeil, floor: pfFloor, sqrt: pfSqrt,
             round: pfRound, sgn: pfSgn, intp: pfIntp, fact: pfFact, min: pfMin, max: pfMax, add: pfAdd,
@@ -1054,7 +1055,7 @@ var Mbn = (function () {
         };
         var fnEval = {
             abs: pfAbs, ceil: pfCeil, floor: pfFloor, fact: pfFact, sqrt: pfSqrt,
-            round: pfRound, sgn: pfSgn, "int": pfIntp, "zero": pfZero
+            round: pfRound, sgn: pfSgn, "int": pfIntp
         };
         var opEval = {
             "|": [1, true, pfMax],
@@ -1067,7 +1068,7 @@ var Mbn = (function () {
             "^": [5, false, pfPow],
             "%": [7, true, pfDiv100],
             "!": [7, true, pfFact],
-            "inva": [6, true, pfInva],
+            "inva": [5, true, pfInva],
             "fn": [7, true]
         };
         /**@param {string|null} n
@@ -1076,13 +1077,13 @@ var Mbn = (function () {
          */
         var ppDef = function (n, v) {
             var c = (n === null), o = own(MbnConst, c ? v : n);
-            if (!(c ? v : n).match(/^[A-Za-z_]\w*/)) {
+            if (!/^[A-Za-z_]\w*/.test(c ? v : n)) {
                 throwMbnErr("def.invalid_name", c ? v : n);
             }
             if (c) {
                 return o;
             }
-            if (arguments.length === 1) {
+            if (v === undefined) {
                 if (!o) {
                     throwMbnErr("def.undefined", n);
                 }
@@ -1316,6 +1317,12 @@ var Mbn = (function () {
          */
         Mbn.prototype.toString = function () {
             return pfFun(pfToString, [this]);
+        };
+        /**Returns string value, used by JSON.stringify
+         * @return {string}
+         */
+        Mbn.prototype.toJSON = function () {
+            return pfToString(this);
         };
         /**
          * Returns reformatted string value

@@ -1,10 +1,11 @@
-<?php /* Mbn v1.52.2 / 27.07.2024 | https://mbn.li | Copyright (c) 2016-2024 Mikołaj Błajek | https://mbn.li/LICENSE */
+<?php /* Mbn v1.53.0 / 28.11.2026 | https://mbn.li | Copyright (c) 2016-2026 Mikołaj Błajek | https://mbn.li/LICENSE */
 class MbnErr extends \Exception {
     /* Common error message object */
     private static $messages = [
        'invalid_argument' => 'invalid argument: %v%',
        'invalid_format' => 'invalid format: %v%',
        'limit_exceeded' => 'value exceeded %v% digits limit',
+       'operations_limit' => 'calculation exceeded %v% operations limit',
        'calc' => [
           'undefined' => 'undefined: %v%',
           'unexpected' => 'unexpected: %v%'
@@ -26,7 +27,8 @@ class MbnErr extends \Exception {
           'invalid_truncation' => 'invalid truncation (bool): %v%',
           'invalid_evaluating' => 'invalid evaluating (bool, null): %v%',
           'invalid_formatting' => 'invalid formatting (bool): %v%',
-          'invalid_limit' => 'invalid digit limit (positive int): %v%'
+          'invalid_limit' => 'invalid digit limit (positive int): %v%',
+          'invalid_operations' => 'invalid operations limit (positive int): %v%'
        ],
        'fact' => [
           'invalid_value' => 'factorial of invalid value (non-negative integer): %v%'
@@ -71,6 +73,9 @@ class MbnErr extends \Exception {
         }
         if (is_string($val)) {
             return '"' . $val . '"';
+        }
+        if (is_float($val) && is_nan($val)) {
+            return 'NAN';
         }
         if (is_scalar($val)) {
             return is_bool($val) ? ($val ? 'true' : 'false') : (string)$val;
@@ -139,9 +144,9 @@ class MbnErr extends \Exception {
 
 }
 
-class Mbn {
+class Mbn implements \JsonSerializable {
     //version of Mbn library
-    protected static $MbnV = '1.52.2';
+    protected static $MbnV = '1.53.0';
     //default precision
     protected static $MbnP = 2;
     //default separator
@@ -154,8 +159,14 @@ class Mbn {
     protected static $MbnF = false;
     //default digit limit
     protected static $MbnL = 1000;
+    //default operations limit
+    protected static $MbnO = 1000000;
     private $d = [];
     private $s = 1;
+    //operation counter, common for all classes
+    private static $oc = 0;
+    //empty objects, source for clone, by class name
+    private static $mbnM = [];
 
     /**
      * fill options with default parameters and check
@@ -166,17 +177,19 @@ class Mbn {
      * @param boolean|null $MbnDE default evaluating
      * @param boolean $MbnDF default formatting
      * @param int $MbnDL default digit limit
+     * @param int $MbnDO default operations limit
      * @param string $fname name of function for exception
      * @return array checked ad filled class options
      * @throws MbnErr invalid options
      */
-    private static function prepareOpt($opt, $MbnDP, $MbnDS, $MbnDT, $MbnDE, $MbnDF, $MbnDL, $fname) {
+    private static function prepareOpt($opt, $MbnDP, $MbnDS, $MbnDT, $MbnDE, $MbnDF, $MbnDL, $MbnDO, $fname) {
         $MbnP = $MbnDP;
         $MbnS = $MbnDS;
         $MbnT = $MbnDT;
         $MbnE = $MbnDE;
         $MbnF = $MbnDF;
         $MbnL = $MbnDL;
+        $MbnO = $MbnDO;
         if (array_key_exists('MbnP', $opt)) {
             $MbnP = $opt['MbnP'];
             if (!(is_int($MbnP) || is_float($MbnP)) || $MbnP < 0 || is_infinite($MbnP) || (float)(int)$MbnP !== (float)$MbnP) {
@@ -198,7 +211,7 @@ class Mbn {
         if (array_key_exists('MbnE', $opt)) {
             $MbnE = $opt['MbnE'];
             if ($MbnE !== true && $MbnE !== false && $MbnE !== null) {
-                throw new MbnErr($fname . 'invalid_evaluation', $MbnE);
+                throw new MbnErr($fname . 'invalid_evaluating', $MbnE);
             }
         }
         if (array_key_exists('MbnF', $opt)) {
@@ -209,21 +222,41 @@ class Mbn {
         }
         if (array_key_exists('MbnL', $opt)) {
             $MbnL = $opt['MbnL'];
-            if (!(is_int($MbnL) || is_float($MbnL)) || $MbnL < 0 || is_infinite($MbnL) || (float)(int)$MbnL !== (float)$MbnL) {
+            if (!(is_int($MbnL) || is_float($MbnL)) || $MbnL <= 0 || is_infinite($MbnL) || (float)(int)$MbnL !== (float)$MbnL) {
                 throw new MbnErr($fname . 'invalid_limit', $MbnL);
             }
         }
-        return ['MbnV' => static::$MbnV, 'MbnP' => $MbnP, 'MbnS' => $MbnS, 'MbnT' => $MbnT, 'MbnE' => $MbnE, 'MbnF' => $MbnF, 'MbnL' => $MbnL];
+        if (array_key_exists('MbnO', $opt)) {
+            $MbnO = $opt['MbnO'];
+            if (!(is_int($MbnO) || is_float($MbnO)) || $MbnO <= 0 || is_infinite($MbnO) || (float)(int)$MbnO !== (float)$MbnO) {
+                throw new MbnErr($fname . 'invalid_operations', $MbnO);
+            }
+        }
+        return ['MbnV' => static::$MbnV, 'MbnP' => $MbnP, 'MbnS' => $MbnS, 'MbnT' => $MbnT, 'MbnE' => $MbnE, 'MbnF' => $MbnF, 'MbnL' => $MbnL, 'MbnO' => $MbnO];
+    }
+
+
+    /**
+     * Private function, counts operations, throws exception when limit is exceeded
+     * @param int $n number of operations, default 1
+     * @throws MbnErr exceeded MbnO operations limit
+     */
+    private static function oi($n = 1) {
+        self::$oc += $n ?: 1;
+        if (self::$oc > static::$MbnO) {
+            throw new MbnErr('operations_limit', static::$MbnO);
+        }
     }
 
     /**
      * Private function, carries digits bigger than 9, and removes leading zeros
-     * @throws MbnErr exceeded MbnL digits limit
+     * @throws MbnErr exceeded MbnL digits limit, exceeded MbnO operations limit
      */
-    private function mbnCarry() {
-        $ad = &$this->d;
+    private static function mbnCarry($a) {
+        $ad = &$a->d;
         $adlm1 = count($ad) - 1;
         $i = $adlm1;
+        static::oi(2 * $adlm1);
         while ($i >= 0) {
             $adi = $ad[$i];
             while ($adi < 0) {
@@ -255,7 +288,7 @@ class Mbn {
         if ($adlm1 === static::$MbnP) {
             for ($i = 0; $i <= $adlm1 && $ad[$i] === 0; $i++) {
             }
-            $this->s *= ($i <= $adlm1) ? 1 : 0;
+            $a->s *= ($i <= $adlm1) ? 1 : 0;
         } elseif ($adlm1 - static::$MbnP > static::$MbnL) {
             throw new MbnErr('limit_exceeded', static::$MbnL);
         }
@@ -268,11 +301,11 @@ class Mbn {
      * @param boolean $m
      * @return Mbn
      */
-    private function mbnSetReturn($b, $m) {
+    private static function mbnSetReturn($a, $b, $m) {
         if ($m === true) {
-            $this->d = &$b->d;
-            $this->s = $b->s;
-            return $this;
+            $a->d = &$b->d;
+            $a->s = $b->s;
+            return $a;
         }
         return $b;
     }
@@ -281,8 +314,8 @@ class Mbn {
      * Private function, removes last digit and rounds next-to-last depending on it
      * @throws MbnErr exceeded MbnL digits limit
      */
-    private function mbnRoundLast() {
-        $ad = &$this->d;
+    private static function mbnRoundLast($a) {
+        $ad = &$a->d;
         $adl = count($ad);
         if ($adl < 2) {
             array_unshift($ad, 0);
@@ -291,7 +324,7 @@ class Mbn {
         if (array_pop($ad) >= 5) {
             $ad[$adl - 2]++;
         }
-        $this->mbnCarry();
+        static::mbnCarry($a);
     }
 
     /**
@@ -300,12 +333,12 @@ class Mbn {
      * @param array|boolean|null $v Variables, default null
      * @throws MbnErr invalid format, calc error
      */
-    private function fromString($ns, $v = null) {
+    private static function fromString($a, $ns, $v = null) {
         $np = [];
         preg_match('/^\\s*(=)?[\\s=]*([-+])?\\s*((?:[\\s\\S]*\\S)?)/', $ns, $np);
         $n = $np[3];
         if ($np[2] === '-') {
-            $this->s = -1;
+            $a->s = -1;
         }
         $ln = strpos($n, '.');
         if ($ln === false) {
@@ -324,11 +357,11 @@ class Mbn {
             $c = ($i < $nl) ? (ord($n[$i]) - 48) : 0;
             if ($c >= 0 && $c <= 9) {
                 if ($i <= $al + static::$MbnP) {
-                    $this->d[] = $c;
+                    $a->d[] = $c;
                 }
             } elseif (!(($i === $ln && $nl !== 1) || ($c === -16 && $i > $cs && ($i + 1) < $ln))) {
                 if ($v === true || is_array($v) || ($v !== false && (static::$MbnE === true || (static::$MbnE === null && $np[1] === '=')))) {
-                    $this->set(static::mbnCalc($ns, $v, null));
+                    static::mbnSet($a, static::mbnCalc($ns, $v, null));
                     return;
                 }
                 throw new MbnErr('invalid_format', $ns);
@@ -336,27 +369,29 @@ class Mbn {
                 $cs = $i + 1;
             }
         }
-        $this->mbnRoundLast();
+        static::mbnRoundLast($a);
     }
 
     /**
      * Private function, sets value from number
      * @param int $ni
+     * @throws MbnErr exceeded MbnO operations limit
      */
-    private function mbnFromInt($ni) {
+    private static function mbnFromInt($a, $ni) {
         if ($ni > 0) {
             $ni = -$ni;
         } else {
-            $this->s = ($ni < 0) ? -1 : 0;
+            $a->s = ($ni < 0) ? -1 : 0;
         }
         do {
             $c = -($ni % 10);
             $ni = ($ni + $c) / 10;
-            array_unshift($this->d, $c);
+            array_unshift($a->d, $c);
         } while ($ni !== 0);
         for ($n = 0; $n < static::$MbnP; $n++) {
-            $this->d[] = 0;
+            $a->d[] = 0;
         }
+        static::oi(count($a->d));
     }
 
     /**
@@ -364,7 +399,7 @@ class Mbn {
      * @param float $nn
      * @throws MbnErr infinite value
      */
-    private function mbnFromNumber($nn) {
+    private static function mbnFromNumber($a, $nn) {
         if (!is_finite($nn)) {
             if (is_nan($nn)) {
                 throw new MbnErr('invalid_argument', $nn);
@@ -373,22 +408,22 @@ class Mbn {
         }
         if ($nn < 0) {
             $nn = -$nn;
-            $this->s = -1;
+            $a->s = -1;
         }
         $ni = floor($nn);
         $nf = $nn - $ni;
         do {
             $c = round(fmod($ni, 10));
             $ni = round(($ni - $c) / 10);
-            array_unshift($this->d, (int)$c);
+            array_unshift($a->d, (int)$c);
         } while ($ni > 0);
         for ($n = 0; $n <= static::$MbnP; $n++) {
             $nf *= 10;
             $c = min((int)$nf, 9);
-            $this->d[] = $c;
+            $a->d[] = $c;
             $nf -= $c;
         }
-        $this->mbnRoundLast();
+        static::mbnRoundLast($a);
     }
 
     /**
@@ -399,20 +434,20 @@ class Mbn {
      * @param boolean $f formatting
      * @return string
      */
-    private function mbnToString($p, $s, $t = false, $f = false) {
-        $v = $this;
-        $li = count($this->d) - static::$MbnP;
+    private static function mbnToString($a, $p, $s, $t = false, $f = false) {
+        $v = $a;
+        $li = count($a->d) - static::$MbnP;
         if ($p < static::$MbnP) {
-            $b = new static($this);
+            $b = static::mbnNew($a);
             $bl = count($b->d);
             if ($p < static::$MbnP - 1) {
                 $b->d = array_slice($b->d, 0, $bl - static::$MbnP + $p + 1);
             }
-            $b->mbnRoundLast();
-            $bl = count($b->d);
-            if ($bl - $p > $li) {
-                $b->d = array_slice($b->d, $bl - $p - $li);
+            static::mbnRoundLast($b);
+            while (count($b->d) - $p > 1 && $b->d[0] === 0) {
+                array_shift($b->d);
             }
+            $li = count($b->d) - $p;
             $v = $b;
         }
         $di = array_slice($v->d, 0, $li);
@@ -436,7 +471,7 @@ class Mbn {
             }
             $df = array_slice($df, 0, $i + 1);
         }
-        $r = (($this->s < 0) ? '-' : '') . implode('', $di);
+        $r = (($a->s < 0) ? '-' : '') . implode('', $di);
         if (!empty($df)) {
             $r .= $s . implode('', $df);
         }
@@ -450,20 +485,74 @@ class Mbn {
      * @param mixed $n Value, default 0
      * @param array|boolean $v Array with vars for evaluation, default null
      * @throws MbnErr invalid argument, invalid format, calc error
+     * @throws MbnErr exceeded MbnO operations limit
      */
     public function __construct($n = 0, $v = null) {
+        self::$oc = 0;
+        static::mbnInit($this, $n, $v);
+    }
+
+    /**
+     * Private function, empty object of called class, source for clone
+     * @return Mbn
+     */
+    private static function mbnM() {
+        $k = get_called_class();
+        if (!isset(self::$mbnM[$k])) {
+            $oc = self::$oc;
+            $m = new static();
+            self::$oc = $oc;
+            $m->d = [];
+            $m->s = 1;
+            self::$mbnM[$k] = $m;
+        }
+        return self::$mbnM[$k];
+    }
+
+    /**
+     * Private function, creates object without calling public constructor,
+     * so operation counter is not reset
+     * @param mixed $n Value, default 0
+     * @param array|boolean $v Array with vars for evaluation, default null
+     * @return Mbn
+     * @throws MbnErr invalid argument, invalid format, calc error
+     * @throws MbnErr exceeded MbnO operations limit
+     */
+    private static function mbnNew($n = 0, $v = null) {
+        $r = clone static::mbnM();
+        if ($n instanceof static && $n::$MbnP === static::$MbnP) {
+            //shortcut for copying, clone of $n is not used, it could share referenced digits
+            $r->d = $n->d;
+            $r->s = $n->s;
+            static::oi(static::$MbnP);
+            static::oi(count($r->d));
+            return $r;
+        }
+        static::mbnInit($r, $n, $v);
+        return $r;
+    }
+
+    /**
+     * Private function, sets value of new object
+     * @param mixed $n Value
+     * @param array|boolean $v Array with vars for evaluation
+     * @throws MbnErr invalid argument, invalid format, calc error
+     * @throws MbnErr exceeded MbnO operations limit
+     */
+    private static function mbnInit($a, $n, $v) {
+        static::oi(static::$MbnP);
         if (is_int($n)) {
-            $this->mbnFromInt($n);
+            static::mbnFromInt($a, $n);
         } elseif (is_float($n)) {
-            $this->mbnFromNumber($n);
+            static::mbnFromNumber($a, $n);
         } elseif (is_string($n) || (is_object($n) && method_exists($n, '__toString'))) {
             if ($n instanceof static && $n::$MbnP === static::$MbnP) {
-                $this->set($n);
+                static::mbnSet($a, $n);
                 return;
             }
-            $this->fromString((string)$n, $v);
+            static::fromString($a, (string)$n, $v);
         } elseif (is_bool($n) || $n === null) {
-            $this->mbnFromNumber((int)$n);
+            static::mbnFromNumber($a, (int)$n);
         } else {
             throw new MbnErr('invalid_argument', $n);
         }
@@ -476,7 +565,7 @@ class Mbn {
      */
     public static function prop() {
         return static::prepareOpt(['MbnV' => static::$MbnV, 'MbnP' => static::$MbnP, 'MbnS' => static::$MbnS, 'MbnT' => static::$MbnT,
-           'MbnE' => static::$MbnE, 'MbnF' => static::$MbnF, 'MbnL' => static::$MbnL], 0, 0, 0, 0, 0, 0, 'extend.');
+           'MbnE' => static::$MbnE, 'MbnF' => static::$MbnF, 'MbnL' => static::$MbnL, 'MbnO' => static::$MbnO], 0, 0, 0, 0, 0, 0, 0, 'extend.');
     }
 
     /**
@@ -486,13 +575,19 @@ class Mbn {
      * @throws MbnErr invalid argument format
      */
     public function set($b) {
+        self::$oc = 0;
+        return static::mbnSet($this, $b);
+    }
+
+    private static function mbnSet($a, $b) {
         if (!($b instanceof static && $b::$MbnP === static::$MbnP)) {
-            $this->mbnSetReturn(new static($b), true);
+            static::mbnSetReturn($a, static::mbnNew($b), true);
         } else {
-            $this->d = $b->d;
-            $this->s = $b->s;
+            $a->d = $b->d;
+            $a->s = $b->s;
+            static::oi(count($a->d));
         }
-        return $this;
+        return $a;
     }
 
     /**
@@ -500,7 +595,8 @@ class Mbn {
      * @return string
      */
     public function toString() {
-        return $this->mbnToString(static::$MbnP, static::$MbnS, static::$MbnT, static::$MbnF);
+        self::$oc = 0;
+        return static::mbnToString($this, static::$MbnP, static::$MbnS, static::$MbnT, static::$MbnF);
     }
 
     /**
@@ -510,11 +606,12 @@ class Mbn {
      * @throws MbnErr invalid options
      */
     public function format($opt = true) {
+        self::$oc = 0;
         if (!is_array($opt)) {
             $opt = ['MbnF' => $opt];
         }
-        $opt = static::prepareOpt($opt, static::$MbnP, static::$MbnS, static::$MbnT, static::$MbnE, static::$MbnF, static::$MbnL, 'format.');
-        return $this->mbnToString($opt['MbnP'], $opt['MbnS'], $opt['MbnT'], $opt['MbnF']);
+        $opt = static::prepareOpt($opt, static::$MbnP, static::$MbnS, static::$MbnT, static::$MbnE, static::$MbnF, static::$MbnL, static::$MbnO, 'format.');
+        return static::mbnToString($this, $opt['MbnP'], $opt['MbnS'], $opt['MbnT'], $opt['MbnF']);
     }
 
     /**
@@ -522,7 +619,16 @@ class Mbn {
      * @return string
      */
     public function __toString() {
-        return $this->toString();
+        return static::mbnToString($this, static::$MbnP, static::$MbnS, static::$MbnT, static::$MbnF);
+    }
+
+    /**
+     * Returns string value, used by json_encode
+     * @return string
+     */
+    #[\ReturnTypeWillChange]
+    public function jsonSerialize() {
+        return static::mbnToString($this, static::$MbnP, static::$MbnS, static::$MbnT, static::$MbnF);
     }
 
     /**
@@ -530,7 +636,12 @@ class Mbn {
      * @return int|float
      */
     public function toNumber() {
-        $v = $this->mbnToString(static::$MbnP, '.');
+        self::$oc = 0;
+        return static::mbnToNumber($this);
+    }
+
+    private static function mbnToNumber($a) {
+        $v = static::mbnToString($a, static::$MbnP, '.');
         return (static::$MbnP === 0) ? (int)$v : (float)$v;
     }
 
@@ -543,27 +654,33 @@ class Mbn {
      * @throws MbnErr invalid argument format
      */
     public function cmp($b, $d = 0) {
+        self::$oc = 0;
+        return static::mbnCmp($this, $b, $d);
+    }
+
+    private static function mbnCmp($a, $b, $d = 0) {
         if ($d !== 0) {
-            $dm = new static($d);
+            $dm = static::mbnNew($d);
         }
         if (!($b instanceof static && $b::$MbnP === static::$MbnP)) {
-            $b = new static($b);
+            $b = static::mbnNew($b);
         }
         if ($d === 0 || $dm->s === 0) {
-            if ($this->s !== $b->s) {
-                return ($this->s > $b->s) ? 1 : -1;
+            if ($a->s !== $b->s) {
+                return ($a->s > $b->s) ? 1 : -1;
             }
-            if ($this->s === 0) {
+            if ($a->s === 0) {
                 return 0;
             }
             $bl = count($b->d);
-            $ld = count($this->d) - $bl;
+            $ld = count($a->d) - $bl;
             if ($ld !== 0) {
-                return ($ld > 0) ? $this->s : -$this->s;
+                return ($ld > 0) ? $a->s : -$a->s;
             }
+            static::oi($bl);
             for ($i = 0; $i < $bl; $i++) {
-                if ($this->d[$i] !== $b->d[$i]) {
-                    return ($this->d[$i] > $b->d[$i]) ? $this->s : -$this->s;
+                if ($a->d[$i] !== $b->d[$i]) {
+                    return ($a->d[$i] > $b->d[$i]) ? $a->s : -$a->s;
                 }
             }
             return 0;
@@ -571,10 +688,10 @@ class Mbn {
         if ($dm->s === -1) {
             throw new MbnErr('cmp.negative_diff', $dm);
         }
-        if ($this->sub($b)->abs()->cmp($dm) <= 0) {
+        if (static::mbnCmp(static::mbnAbs(static::mbnSub($a, $b)), $dm) <= 0) {
             return 0;
         }
-        return $this->cmp($b);
+        return static::mbnCmp($a, $b);
     }
 
     /**
@@ -585,20 +702,25 @@ class Mbn {
      * @throws MbnErr invalid argument format
      */
     public function add($b, $m = false) {
+        self::$oc = 0;
+        return static::mbnSetReturn($this, static::mbnAdd($this, $b), $m);
+    }
+
+    private static function mbnAdd($a, $b) {
         if (!($b instanceof static && $b::$MbnP === static::$MbnP)) {
-            $b = new static($b);
+            $b = static::mbnNew($b);
         }
-        $r = new static($b);
-        if ($this->s !== 0) {
+        $r = static::mbnNew($b);
+        if ($a->s !== 0) {
             if ($b->s === 0) {
-                $r->set($this);
-            } else if ($b->s === $this->s) {
-                $ld = count($this->d) - count($b->d);
+                static::mbnSet($r, $a);
+            } else if ($b->s === $a->s) {
+                $ld = count($a->d) - count($b->d);
                 if ($ld < 0) {
-                    $b = $this;
+                    $b = $a;
                     $ld = -$ld;
                 } else {
-                    $r->set($this);
+                    static::mbnSet($r, $a);
                 }
                 foreach ($r->d as $i => &$di) {
                     if ($i >= $ld) {
@@ -606,14 +728,14 @@ class Mbn {
                     }
                 }
                 unset($di);
-                $r->mbnCarry();
+                static::mbnCarry($r);
             } else {
                 $r->s = -$r->s;
-                $r->sub($this, true);
+                $r = static::mbnSub($r, $a);
                 $r->s = -$r->s;
             }
         }
-        return $this->mbnSetReturn($r, $m);
+        return $r;
     }
 
     /**
@@ -624,25 +746,30 @@ class Mbn {
      * @throws MbnErr invalid argument format
      */
     public function sub($b, $m = false) {
+        self::$oc = 0;
+        return static::mbnSetReturn($this, static::mbnSub($this, $b), $m);
+    }
+
+    private static function mbnSub($a, $b) {
         if (!($b instanceof static && $b::$MbnP === static::$MbnP)) {
-            $b = new static($b);
+            $b = static::mbnNew($b);
         }
-        $r = new static($b);
-        if ($this->s === 0) {
+        $r = static::mbnNew($b);
+        if ($a->s === 0) {
             $r->s = -$r->s;
         } else if ($b->s === 0) {
-            $r->set($this);
-        } else if ($b->s === $this->s) {
-            $ld = count($this->d) - count($b->d);
-            $cmp = $this->cmp($b) * $this->s;
+            static::mbnSet($r, $a);
+        } else if ($b->s === $a->s) {
+            $ld = count($a->d) - count($b->d);
+            $cmp = static::mbnCmp($a, $b) * $a->s;
             if ($cmp === 0) {
-                $r = new static(0);
+                $r = static::mbnNew(0);
             } else {
                 if ($cmp === -1) {
-                    $b = $this;
+                    $b = $a;
                     $ld = -$ld;
                 } else {
-                    $r->set($this);
+                    static::mbnSet($r, $a);
                 }
                 foreach ($r->d as $i => &$di) {
                     if ($i >= $ld) {
@@ -650,14 +777,14 @@ class Mbn {
                     }
                 }
                 unset($di);
-                $r->s = $cmp * $this->s;
-                $r->mbnCarry();
+                $r->s = $cmp * $a->s;
+                static::mbnCarry($r);
             }
         } else {
             $r->s = -$r->s;
-            $r->add($this, true);
+            $r = static::mbnAdd($r, $a);
         }
-        return $this->mbnSetReturn($r, $m);
+        return $r;
     }
 
     /**
@@ -668,26 +795,32 @@ class Mbn {
      * @throws MbnErr invalid argument format
      */
     public function mul($b, $m = false) {
+        self::$oc = 0;
+        return static::mbnSetReturn($this, static::mbnMul($this, $b), $m);
+    }
+
+    private static function mbnMul($a, $b) {
         if (!($b instanceof static && $b::$MbnP === static::$MbnP)) {
-            $b = new static($b);
+            $b = static::mbnNew($b);
         }
-        $r = new static($b);
+        $r = static::mbnNew($b);
         $r->d = [];
-        foreach ($this->d as $i => $tdi) {
+        static::oi(count($a->d) * count($b->d));
+        foreach ($a->d as $i => $tdi) {
             foreach ($b->d as $j => $bdi) {
                 $ipj = $i + $j;
                 $r->d[$ipj] = $tdi * $bdi + (isset($r->d[$ipj]) ? $r->d[$ipj] : 0);
             }
         }
-        $r->s = $this->s * $b->s;
-        $r->mbnCarry();
+        $r->s = $a->s * $b->s;
+        static::mbnCarry($r);
         if (static::$MbnP >= 1) {
             if (static::$MbnP > 1) {
                 $r->d = array_slice($r->d, 0, 1 - static::$MbnP);
             }
-            $r->mbnRoundLast();
+            static::mbnRoundLast($r);
         }
-        return $this->mbnSetReturn($r, $m);
+        return $r;
     }
 
     /**
@@ -699,16 +832,21 @@ class Mbn {
      * @throws MbnErr invalid argument format
      */
     public function div($b, $m = false) {
+        self::$oc = 0;
+        return static::mbnSetReturn($this, static::mbnDiv($this, $b), $m);
+    }
+
+    private static function mbnDiv($a, $b) {
         if (!($b instanceof static && $b::$MbnP === static::$MbnP)) {
-            $b = new static($b);
+            $b = static::mbnNew($b);
         }
         if ($b->s === 0) {
             throw new MbnErr('div.zero_divisor');
         }
-        if ($this->s === 0) {
-            return $this->mbnSetReturn(new static($this), $m);
+        if ($a->s === 0) {
+            return static::mbnNew($a);
         }
-        $x = $this->d;
+        $x = $a->d;
         $y = $b->d;
         $p = 0;
         $ra = [0];
@@ -730,6 +868,7 @@ class Mbn {
             }
             $xge = $xl >= $yl;
             if ($xl === $yl) {
+                static::oi($xl);
                 for ($i = 0; $i < $xl; $i++) {
                     if ($x[$i] !== $y[$i]) {
                         $xge = $x[$i] > $y[$i];
@@ -740,6 +879,7 @@ class Mbn {
             if ($xge) {
                 $ra[$p] = 1 + (isset($ra[$p]) ? $ra[$p] : 0);
                 $ld = $xl - $yl;
+                static::oi($yl);
                 for ($i = $yl - 1; $i >= 0; $i--) {
                     if ($x[$i + $ld] < $y[$i]) {
                         $x[$i + $ld - 1]--;
@@ -761,11 +901,11 @@ class Mbn {
             $ra[++$p] = 0;
         }
         array_pop($ra);
-        $r = new static($b);
-        $r->s *= $this->s;
+        $r = static::mbnNew($b);
+        $r->s *= $a->s;
         $r->d = $ra;
-        $r->mbnRoundLast();
-        return $this->mbnSetReturn($r, $m);
+        static::mbnRoundLast($r);
+        return $r;
     }
 
     /**
@@ -777,13 +917,18 @@ class Mbn {
      * @throws MbnErr invalid argument format
      */
     public function mod($b, $m = false) {
-        $ba = ($b instanceof static && $b::$MbnP === static::$MbnP) ? $b->abs() : (new static($b))->abs();
-        $r = $this->sub($this->div($ba)->intp()->mul($ba));
-        if (($r->s * $this->s) === -1) {
-            $r = $ba->sub($r->abs());
-            $r->s = $this->s;
+        self::$oc = 0;
+        return static::mbnSetReturn($this, static::mbnMod($this, $b), $m);
+    }
+
+    private static function mbnMod($a, $b) {
+        $ba = ($b instanceof static && $b::$MbnP === static::$MbnP) ? static::mbnAbs($b) : static::mbnAbs(static::mbnNew($b));
+        $r = static::mbnSub($a, static::mbnMul(static::mbnIntp(static::mbnDiv($a, $ba)), $ba));
+        if (($r->s * $a->s) === -1) {
+            $r = static::mbnSub($ba, static::mbnAbs($r));
+            $r->s = $a->s;
         }
-        return $this->mbnSetReturn($r, $m);
+        return $r;
     }
 
     /**
@@ -794,34 +939,35 @@ class Mbn {
      * @throws MbnErr invalid argument format
      */
     public function split($ar = 2) {
+        self::$oc = 0;
         $arr = [];
         if (!is_array($ar)) {
-            $mbn1 = new static(1);
-            $asum = new static($ar);
-            if (!$asum->isInt()) {
+            $mbn1 = static::mbnNew(1);
+            $asum = static::mbnNew($ar);
+            if (!static::mbnIsInt($asum)) {
                 throw new MbnErr('split.invalid_part_count', $ar);
             }
-            $n = (int)$asum->toNumber();
+            $n = (int)static::mbnToNumber($asum);
             for ($i = 0; $i < $n; $i++) {
                 $arr[] = [$i, $mbn1];
             }
             $brr = $arr;
         } else {
-            $mulp = (new static(10))->pow(static::$MbnP);
-            $asum = new static(0);
+            $mulp = static::mbnPow(static::mbnNew(10), static::$MbnP);
+            $asum = static::mbnNew(0);
             $n = count($ar);
             $sgns = [false, false, false];
             foreach ($ar as $k => &$v) {
-                $ai = (new static($v))->mul($mulp);
+                $ai = static::mbnMul(static::mbnNew($v), $mulp);
                 $sgns[$ai->s + 1] = true;
-                $asum->add($ai, true);
+                $asum = static::mbnAdd($asum, $ai);
                 $arr[$k] = [$k, $ai];
             }
             unset($v);
             $brr = $arr;
             if ($sgns[0] && $sgns[2]) {
-                usort($arr, static function ($a, $b) use ($asum) {
-                    return $asum->s * $a[1]->cmp($b[1]);
+                usort($arr, function ($a, $b) use ($asum) {
+                    return $asum->s * static::mbnCmp($a[1], $b[1]);
                 });
             }
         }
@@ -831,15 +977,15 @@ class Mbn {
         if ($asum->s === 0) {
             throw new MbnErr('split.zero_part_sum');
         }
-        $a = new static($this);
+        $a = static::mbnNew($this);
         foreach ($arr as $va) {
             list($idx, $v) = $va;
             if ($v->s === 0) {
                 $brr[$idx] = $v;
             } else {
-                $b = $a->mul($v)->div($asum);
-                $asum->sub($v, true);
-                $a->sub($b, true);
+                $b = static::mbnDiv(static::mbnMul($a, $v), $asum);
+                $asum = static::mbnSub($asum, $v);
+                $a = static::mbnSub($a, $b);
                 $brr[$idx] = $b;
             }
         }
@@ -849,11 +995,18 @@ class Mbn {
     /**
      * Returns if the number is integer
      * @return boolean
+     * @throws MbnErr exceeded MbnO operations limit
      */
     public function isInt() {
-        $ct = count($this->d);
+        self::$oc = 0;
+        return static::mbnIsInt($this);
+    }
+
+    private static function mbnIsInt($a) {
+        static::oi(static::$MbnP);
+        $ct = count($a->d);
         for ($l = $ct - static::$MbnP; $l < $ct; $l++) {
-            if ($this->d[$l] !== 0) {
+            if ($a->d[$l] !== 0) {
                 return false;
             }
         }
@@ -866,7 +1019,12 @@ class Mbn {
      * @return Mbn
      */
     public function floor($m = false) {
-        $r = ($m === true) ? $this : new static($this);
+        self::$oc = 0;
+        return static::mbnSetReturn($this, static::mbnFloor($this), $m);
+    }
+
+    private static function mbnFloor($a) {
+        $r = static::mbnNew($a);
         if (static::$MbnP !== 0) {
             $ds = 0;
             $ct = count($r->d);
@@ -877,7 +1035,7 @@ class Mbn {
             if ($r->s === -1 && $ds > 0) {
                 $r->d[$ct - static::$MbnP - 1]++;
             }
-            $r->mbnCarry();
+            static::mbnCarry($r);
         }
         return $r;
     }
@@ -888,7 +1046,12 @@ class Mbn {
      * @return Mbn
      */
     public function round($m = false) {
-        $r = ($m === true) ? $this : new static($this);
+        self::$oc = 0;
+        return static::mbnSetReturn($this, static::mbnRound($this), $m);
+    }
+
+    private static function mbnRound($a) {
+        $r = static::mbnNew($a);
         if (static::$MbnP !== 0) {
             $ct = count($r->d);
             $l = $ct - static::$MbnP;
@@ -896,7 +1059,7 @@ class Mbn {
             while ($l < $ct) {
                 $r->d[$l++] = 0;
             }
-            $r->mbnCarry();
+            static::mbnCarry($r);
         }
         return $r;
     }
@@ -907,7 +1070,12 @@ class Mbn {
      * @return Mbn
      */
     public function abs($m = false) {
-        $r = ($m === true) ? $this : new static($this);
+        self::$oc = 0;
+        return static::mbnSetReturn($this, static::mbnAbs($this), $m);
+    }
+
+    private static function mbnAbs($a) {
+        $r = static::mbnNew($a);
         $r->s *= $r->s;
         return $r;
     }
@@ -918,7 +1086,12 @@ class Mbn {
      * @return Mbn
      */
     public function inva($m = false) {
-        $r = ($m === true) ? $this : new static($this);
+        self::$oc = 0;
+        return static::mbnSetReturn($this, static::mbnInva($this), $m);
+    }
+
+    private static function mbnInva($a) {
+        $r = static::mbnNew($a);
         $r->s = -$r->s;
         return $r;
     }
@@ -930,8 +1103,13 @@ class Mbn {
      * @throws MbnErr division by zero
      */
     public function invm($m = false) {
-        $r = (new static(1))->div($this);
-        return $this->mbnSetReturn($r, $m);
+        self::$oc = 0;
+        return static::mbnSetReturn($this, static::mbnInvm($this), $m);
+    }
+
+    private static function mbnInvm($a) {
+        $r = static::mbnDiv(static::mbnNew(1), $a);
+        return $r;
     }
 
     /**
@@ -940,8 +1118,12 @@ class Mbn {
      * @return Mbn
      */
     public function ceil($m = false) {
-        $r = ($m === true) ? $this : new static($this);
-        return $r->inva(true)->floor(true)->inva(true);
+        self::$oc = 0;
+        return static::mbnSetReturn($this, static::mbnCeil($this), $m);
+    }
+
+    private static function mbnCeil($a) {
+        return static::mbnInva(static::mbnFloor(static::mbnInva($a)));
     }
 
     /**
@@ -950,8 +1132,12 @@ class Mbn {
      * @return Mbn
      */
     public function intp($m = false) {
-        $r = ($m === true) ? $this : new static($this);
-        return ($r->s >= 0) ? $r->floor(true) : $r->ceil(true);
+        self::$oc = 0;
+        return static::mbnSetReturn($this, static::mbnIntp($this), $m);
+    }
+
+    private static function mbnIntp($a) {
+        return ($a->s >= 0) ? static::mbnFloor($a) : static::mbnCeil($a);
     }
 
     /**
@@ -963,7 +1149,8 @@ class Mbn {
      * @throws MbnErr invalid argument format
      */
     public function eq($b, $d = 0) {
-        return $this->cmp($b, $d) === 0;
+        self::$oc = 0;
+        return static::mbnCmp($this, $b, $d) === 0;
     }
 
     /**
@@ -974,7 +1161,12 @@ class Mbn {
      * @throws MbnErr invalid argument format
      */
     public function min($b, $m = false) {
-        return $this->mbnSetReturn(new static(($this->cmp($b) <= 0) ? $this : $b), $m);
+        self::$oc = 0;
+        return static::mbnSetReturn($this, static::mbnMin($this, $b), $m);
+    }
+
+    private static function mbnMin($a, $b) {
+        return static::mbnNew((static::mbnCmp($a, $b) <= 0) ? $a : $b);
     }
 
     /**
@@ -985,7 +1177,12 @@ class Mbn {
      * @throws MbnErr invalid argument format
      */
     public function max($b, $m = false) {
-        return $this->mbnSetReturn(new static(($this->cmp($b) >= 0) ? $this : $b), $m);
+        self::$oc = 0;
+        return static::mbnSetReturn($this, static::mbnMax($this, $b), $m);
+    }
+
+    private static function mbnMax($a, $b) {
+        return static::mbnNew((static::mbnCmp($a, $b) >= 0) ? $a : $b);
     }
 
     /**
@@ -995,24 +1192,31 @@ class Mbn {
      * @throws MbnErr square root of negative number
      */
     public function sqrt($m = false) {
-        $t = $this->mul(100);
-        $r = new static($t);
+        self::$oc = 0;
+        return static::mbnSetReturn($this, static::mbnSqrt($this), $m);
+    }
+
+    private static function mbnSqrt($a) {
+        $t = static::mbnMul($a, 100);
+        $r = static::mbnNew($t);
 
         if ($r->s === -1) {
-            throw new MbnErr('sqrt.negative_value', $this);
+            throw new MbnErr('sqrt.negative_value', $a);
         }
         if ($r->s === 1) {
-            $mbn2 = new static(2);
-            $diff = null;
+            $mbn2 = static::mbnNew(2);
+            $cmp = 0;
             $cnt = 0;
             do {
-                $lastDiff = $diff;
-                $diff = $r->add(0)->sub($r->add($t->div($r), true)->div($mbn2, true), true);
-                $cnt += ($lastDiff && $diff->s * $lastDiff->s === -1) ? 1 : 0;
-            } while ($diff->s !== 0 && $cnt < 4);
-            $r->mbnRoundLast();
+                $lastR = $r;
+                $lastCmp = $cmp;
+                $r = static::mbnDiv(static::mbnAdd($r, static::mbnDiv($t, $r)), $mbn2);
+                $cmp = static::mbnCmp($lastR, $r);
+                $cnt += ($cmp * $lastCmp === -1) ? 1 : 0;
+            } while ($cmp === 1 || ($cmp === -1 && $cnt < 4));
+            static::mbnRoundLast($r);
         }
-        return $this->mbnSetReturn($r, $m);
+        return $r;
     }
 
     /**
@@ -1021,7 +1225,12 @@ class Mbn {
      * @return Mbn
      */
     public function sgn($m = false) {
-        return $this->mbnSetReturn(new static($this->s), $m);
+        self::$oc = 0;
+        return static::mbnSetReturn($this, static::mbnSgn($this), $m);
+    }
+
+    private static function mbnSgn($a) {
+        return static::mbnNew($a->s);
     }
 
     /**
@@ -1033,49 +1242,54 @@ class Mbn {
      * @throws MbnErr invalid argument format
      */
     public function pow($b, $m = false) {
-        $n = new static($b);
-        if (!$n->isInt()) {
+        self::$oc = 0;
+        return static::mbnSetReturn($this, static::mbnPow($this, $b), $m);
+    }
+
+    private static function mbnPow($a, $b) {
+        $n = static::mbnNew($b);
+        if (!static::mbnIsInt($n)) {
             throw new MbnErr('pow.unsupported_exponent', $n);
         }
         $ns = $n->s;
         $n->s *= $n->s;
-        $ni = (int)$n->toNumber();
-        $mbn1 = new static(1);
-        $rx = new static($this);
-        if ($ns === -1 && $this->abs()->cmp($mbn1) === -1) {
-            $rx->invm(true);
+        $ni = (int)static::mbnToNumber($n);
+        $mbn1 = static::mbnNew(1);
+        $rx = static::mbnNew($a);
+        if ($ns === -1 && static::mbnCmp(static::mbnAbs($a), $mbn1) === -1) {
+            $rx = static::mbnInvm($rx);
             $ns = -$ns;
         }
         $dd = 0;
         $cdd = 0;
-        $r = new static($mbn1);
-        while (!$rx->isInt()) {
+        $r = static::mbnNew($mbn1);
+        while (!static::mbnIsInt($rx)) {
             $rx->d[] = 0;
-            $rx->mbnCarry();
+            static::mbnCarry($rx);
             $dd++;
         }
         while (true) {
             if ($ni % 2 === 1) {
-                $r->mul($rx, true);
+                $r = static::mbnMul($r, $rx);
                 $cdd += $dd;
             }
             $ni = (int)($ni / 2);
             if ($ni === 0) {
                 break;
             }
-            $rx->mul($rx, true);
+            $rx = static::mbnMul($rx, $rx);
             $dd *= 2;
         }
         if ($cdd >= 1) {
             if ($cdd > 1) {
                 $r->d = array_slice($r->d, 0, 1 - $cdd);
             }
-            $r->mbnRoundLast();
+            static::mbnRoundLast($r);
         }
         if ($ns === -1) {
-            $r->invm(true);
+            $r = static::mbnInvm($r);
         }
-        return $this->mbnSetReturn($r, $m);
+        return $r;
     }
 
     /**
@@ -1085,16 +1299,21 @@ class Mbn {
      * @throws {MbnErr} value is not non-negative integer
      */
     public function fact($m = false) {
-        if (!$this->isInt() || $this->cmp(0) === -1) {
-            throw new MbnErr('fact.invalid_value', $this);
+        self::$oc = 0;
+        return static::mbnSetReturn($this, static::mbnFact($this), $m);
+    }
+
+    private static function mbnFact($a) {
+        if (!static::mbnIsInt($a) || static::mbnCmp($a, 0) === -1) {
+            throw new MbnErr('fact.invalid_value', $a);
         }
-        $n = $this->sub(1);
-        $r = $this->max(1);
+        $n = static::mbnSub($a, 1);
+        $r = static::mbnMax($a, 1);
         while ($n->s === 1) {
-            $r->mul($n, true);
-            $n->sub(1, true);
+            $r = static::mbnMul($r, $n);
+            $n = static::mbnSub($n, 1);
         }
-        return $this->mbnSetReturn($r, $m);
+        return $r;
     }
 
     protected static $fnReduce = ['set' => 0, 'abs' => 1, 'inva' => 1, 'invm' => 1, 'ceil' => 1, 'floor' => 1,
@@ -1115,6 +1334,7 @@ class Mbn {
      * @throws MbnErr invalid argument format
      */
     public static function reduce($fn, $arr, $b = null) {
+        self::$oc = 0;
         $inv = false;
         if (!is_string($fn) || !isset(static::$fnReduce[$fn])) {
             throw new MbnErr('reduce.invalid_function', $fn);
@@ -1128,19 +1348,20 @@ class Mbn {
             $arr = $inv;
         }
         $mode = static::$fnReduce[$fn];
+        $fn = 'mbn' . ucfirst($fn);
         $bmode = (func_num_args() === 3) ? (is_array($b) ? 2 : 1) : 0;
         if ($mode !== 2 && $bmode !== 0) {
             throw new MbnErr('reduce.invalid_argument_count');
         }
         if ($mode === 2 && $bmode === 0) {
-            $r = new static(0);
+            $r = static::mbnNew(0);
             $fst = true;
             foreach ($arr as $k => &$v) {
                 if ($fst) {
-                    $r->set($v);
+                    static::mbnSet($r, $v);
                     $fst = false;
                 } else {
-                    $r->{$fn}($v, true);
+                    $r = static::$fn($r, $v);
                 }
             }
             unset($v);
@@ -1152,14 +1373,14 @@ class Mbn {
                 }
                 throw new MbnErr('reduce.different_keys', ['v' => implode(',', array_keys($arr)), 'w' => implode(',', array_keys($b))], true);
             }
-            $bv = ($bmode === 1) ? (new static($b)) : null;
+            $bv = ($bmode === 1) ? (static::mbnNew($b)) : null;
             foreach ($arr as $k => &$v) {
-                $e = new static($v);
+                $e = static::mbnNew($v);
                 if ($bmode !== 0) {
-                    $bi = ($bmode === 2) ? (new static($b[$k])) : $bv;
-                    $e->set(($inv === false) ? $e->{$fn}($bi) : $bi->{$fn}($e));
+                    $bi = ($bmode === 2) ? (static::mbnNew($b[$k])) : $bv;
+                    $e = ($inv === false) ? static::$fn($e, $bi) : static::$fn($bi, $e);
                 }
-                $r[$k] = ($mode === 1) ? $e->{$fn}(true) : $e;
+                $r[$k] = ($mode === 1) ? static::$fn($e) : $e;
             }
             unset($v);
         }
@@ -1181,11 +1402,16 @@ class Mbn {
      * @throws MbnErr invalid argument format
      */
     public static function def($n, $v = null) {
+        self::$oc = 0;
+        return static::mbnDef($n, $v);
+    }
+
+    private static function mbnDef($n, $v = null) {
         $check = ($n === null);
         if (preg_match('/^[A-Za-z_]\\w*/', $check ? $v : $n) !== 1) {
             throw new MbnErr('def.invalid_name', $check ? $v : $n);
         }
-        $res = new static();
+        $res = static::mbnNew();
         $mc = &static::$MbnConst;
         $mx = get_class($res);
         if ($check) {
@@ -1199,20 +1425,20 @@ class Mbn {
                 if (!isset($mc[''][$n])) {
                     throw new MbnErr('def.undefined', $n);
                 }
-                $mc[$mx][$n] = ($n === 'eps') ? ((new static(10))->pow(-static::$MbnP)) : (new static($mc[''][$n]));
+                $mc[$mx][$n] = ($n === 'eps') ? static::mbnPow(static::mbnNew(10), -static::$MbnP) : (static::mbnNew($mc[''][$n]));
             }
-            return $res->set($mc[$mx][$n]);
+            return static::mbnSet($res, $mc[$mx][$n]);
         }
         if (isset($mc[$mx][$n]) || isset($mc[''][$n])) {
-            throw new MbnErr('def.already_set', ['v' => $n, 'w' => static::def($n)], true);
+            throw new MbnErr('def.already_set', ['v' => $n, 'w' => static::mbnDef($n)], true);
         }
-        $mc[$mx][$n] = $res->set($v)->add(0);
+        $mc[$mx][$n] = static::mbnAdd(static::mbnSet($res, $v), 0);
         return $res;
     }
 
     protected static $fnEval = [
        'abs' => true, 'inva' => false, 'ceil' => true, 'floor' => true, 'fact' => true,
-       'sqrt' => true, 'round' => true, 'sgn' => true, 'int' => 'intp', 'div_100' => 'div_100'];
+       'sqrt' => true, 'round' => true, 'sgn' => true, 'int' => 'intp', '%' => 'div_100'];
     protected static $states = [
        'endBop' => ['bop', 'pc', 'fs'],
        'uopVal' => ['num', 'name', 'uop', 'po'],
@@ -1227,9 +1453,9 @@ class Mbn {
        '#' => [4, true, 'mod'],
        '/' => [4, true, 'div'],
        '^' => [5, false, 'pow'],
-       '%' => [7, true, 'div_100'],
+       '%' => [7, true, '%'],
        '!' => [7, true, 'fact'],
-       'inva' => [6, true, 'inva'],
+       'inva' => [5, true, 'inva'],
        'fn' => [7, true]
     ];
     protected static $rxs = [
@@ -1253,7 +1479,8 @@ class Mbn {
      * @throws MbnErr invalid argument format
      */
     public static function calc($exp, $vars = null) {
-        return new static($exp, is_array($vars) ? $vars : true);
+        self::$oc = 0;
+        return static::mbnNew($exp, is_array($vars) ? $vars : true);
     }
 
     /**
@@ -1263,6 +1490,7 @@ class Mbn {
      * @return array|boolean
      */
     public static function check($exp, $omitOptional = false) {
+        self::$oc = 0;
         try {
             return array_keys(static::mbnCalc($exp, false, $omitOptional === true));
         } catch (MbnErr $e) {
@@ -1278,6 +1506,7 @@ class Mbn {
      * @return Mbn|string[]
      * @throws MbnErr syntax error, operation error
      * @throws MbnErr invalid argument format
+     * @throws MbnErr exceeded MbnO operations limit
      */
     private static function mbnCalc($exp, $vars, $checkOmitOptional) {
         $expr = (string)$exp;
@@ -1285,7 +1514,7 @@ class Mbn {
         if (!is_array($vars)) {
             $vars = [];
         }
-        $results = ['r0' => new static()];
+        $results = ['r0' => static::mbnNew()];
         while (preg_match('/{+/', $expr, $mtch) === 1) {
             $mtch = $mtch[0];
             $comStart = strpos($expr, $mtch);
@@ -1322,6 +1551,7 @@ class Mbn {
 
         while ($expr !== '') {
             $mtch = [];
+            static::oi(count(static::$states[$state]));
             foreach (static::$states[$state] as $t) {
                 if (preg_match(static::$rxs[$t]['rx'], $expr, $mtch)) {
                     break;
@@ -1339,7 +1569,7 @@ class Mbn {
             }
             switch ($t) {
                 case 'num':
-                    $rpns[] = new static($tok, false);
+                    $rpns[] = static::mbnNew($tok, false);
                     break;
                 case 'name':
                     $t = 'vr';
@@ -1347,18 +1577,18 @@ class Mbn {
                         $t = 'fn';
                         $rpno [] = array_merge(static::$ops['fn'], [$tok]);
                     } elseif ($checkOmitOptional !== null) {
-                        if (empty($varsUsed[$tok]) && (!$checkOmitOptional || (!array_key_exists($tok, $results) && !Mbn::def(null, $tok)))) {
+                        if (empty($varsUsed[$tok]) && (!$checkOmitOptional || (!array_key_exists($tok, $results) && !static::mbnDef(null, $tok)))) {
                             $varsUsed[$tok] = true;
                         }
                     } elseif (array_key_exists($tok, $vars)) {
                         if (!isset($varsUsed[$tok])) {
-                            $varsUsed[$tok] = new static($vars[$tok]);
+                            $varsUsed[$tok] = static::mbnNew($vars[$tok]);
                         }
-                        $rpns [] = new static($varsUsed[$tok]);
+                        $rpns [] = static::mbnNew($varsUsed[$tok]);
                     } elseif (array_key_exists($tok, $results)) {
-                        $rpns [] = new static($results[$tok]);
-                    } elseif (static::def(null, $tok)) {
-                        $rpns [] = static::def($tok);
+                        $rpns [] = static::mbnNew($results[$tok]);
+                    } elseif (static::mbnDef(null, $tok)) {
+                        $rpns [] = static::mbnDef($tok);
                     } else {
                         throw new MbnErr('calc.undefined', $tok);
                     }
@@ -1418,13 +1648,17 @@ class Mbn {
                     $tn = static::$fnEval[$tn];
                     if (strpos($tn, '_') !== false) {
                         $tn = explode('_', $tn);
-                        $rpn[count($rpn) - 1]->{$tn[0]}($tn[1], true);
+                        $fn = 'mbn' . ucfirst($tn[0]);
+                        $rpn[count($rpn) - 1] = static::$fn($rpn[count($rpn) - 1], $tn[1]);
                         continue;
                     }
                 }
-                $rpn[count($rpn) - 1]->{$tn}(true);
+                $fn = 'mbn' . ucfirst($tn);
+                $rpn[count($rpn) - 1] = static::$fn($rpn[count($rpn) - 1]);
             } else {
-                $rpn[count($rpn) - 2]->{$tn}(array_pop($rpn), true);
+                $fn = 'mbn' . ucfirst($tn);
+                $rb = array_pop($rpn);
+                $rpn[count($rpn) - 1] = static::$fn($rpn[count($rpn) - 1], $rb);
             }
         }
         return $rpn[0];

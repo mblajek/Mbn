@@ -68,7 +68,7 @@ $hashChanged = ($hashCurrent !== FileHelper::getCachedHash());
             <li>custom formatting: dot/comma separator, thousands separator, truncating trailing zeros</li>
             <li>strings in all these formats, e.g. "1 234.56" and "12,34" are properly parsed as non-integer numbers</li>
             <li>exception messages can be easily translated</li>
-            <li>compatibility: PHP 5.4+ (5.4-8.5 tested), JS ES3+ (IE6+)</li>
+            <li>compatibility: PHP 5.4+ (5.4-8.6 tested), JS ES3+ (IE6+)</li>
         </ul>
     </div>
     <div>Mbn is distributed under the <a href="https://github.com/mblajek/Mbn/blob/master/LICENSE.txt">MIT License</a>,
@@ -92,7 +92,7 @@ $hashChanged = ($hashCurrent !== FileHelper::getCachedHash());
     <div class="anchor" id="downloads"></div>
     <div class="title2">Downloads</div>
     <div>Generally code is optimized for speed and size, not for readability; current version:
-        <!--suppress HtmlUnknownTarget --><a href="v">v</a></a></div>
+        <!--suppress HtmlUnknownTarget --><a href="v">v</a></div>
     <?php try {
         foreach (FileHelper::getFileList() as $n => $relFile) {
             if (!isset($relFile['desc'])) continue; ?>
@@ -485,11 +485,11 @@ $hashChanged = ($hashCurrent !== FileHelper::getCachedHash());
             evaluate
             <br>MbnO can avoid interface freeze or server overload
             <br>hint: internal operation counter is reset every time any public function/constructor is called
-            <br><span class="monoInline">new Mbn("sqrt(70!)+a", {a: "=sqrt(70!)"})</span> - done at once, exception
-            <br><span class="monoInline">new Mbn("sqrt(70!)+a", {a: new Mbn("=sqrt(70!)")})</span> - 2 constructor calls
-            <br><span class="monoInline">(new Mbn("=sqrt(70!)")).div("=sqrt(68!)")</span> - constructor and function
+            <br><span class="monoInline">new Mbn("sqrt(36!)+a", {a: "=sqrt(36!)"})</span> - done at once, exception
+            <br><span class="monoInline">new Mbn("sqrt(36!)+a", {a: new Mbn("=sqrt(36!)")})</span> - 2 constructor calls
+            <br><span class="monoInline">(new Mbn("=sqrt(36!)")).div("=sqrt(36!)")</span> - constructor and function
             <ul>
-                <li>Default: 10000000 (10M) - few milliseconds on modern hardware</li>
+                <li>Default: 1000000 (1M) - tens of milliseconds on modern hardware</li>
             </ul>
         </li>
     </ul>
@@ -688,7 +688,7 @@ $hashChanged = ($hashCurrent !== FileHelper::getCachedHash());
         <li><span class="monoInline">mbn.limit_exceeded</span> - value reaches limit of digits from MbnL
             <ul>
                 <li>errorValues.v is MbnL, exact value which caused exception is unknown</li>
-                <li><span class="monoInline">new Mbn("=9^9^9")</span>, <span class="monoInline">(new Mbn(1000)).fact()</span></li>
+                <li><span class="monoInline">new Mbn("=1000^1000")</span>, <span class="monoInline">(new Mbn(10)).pow(1000)</span></li>
             </ul>
         </li>
         <li><span class="monoInline">mbn.operations_limit</span> - calculations reached operations limit from MbnO
@@ -963,7 +963,6 @@ $hashChanged = ($hashCurrent !== FileHelper::getCachedHash());
     <div class="anchor" id="changelog"></div>
     <div class="title2">Changelog</div>
     <ul>
-        <li>??.??.???? - added zero() (isZero) to calc <strong>(1.53.0)</strong></li>
         <li>??.??.???? - added MbnO - operations limit <strong>(1.53.0)</strong></li>
         <li>09.02.2023 - added r0X references, JS: allow creating from bigint <strong>(1.52.1)</strong></li>
         <li>05.07.2022 - added multipart expressions <strong>(1.52.0)</strong></li>

@@ -12,7 +12,9 @@ interface MbnDispOpt {
 }
 
 interface MbnOpt extends MbnDispOpt {
-    MbnE?: boolean | null
+    MbnE?: boolean | null,
+    MbnL?: number,
+    MbnO?: number
 }
 
 interface Mbn {

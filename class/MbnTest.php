@@ -36,6 +36,10 @@ class MbnColon extends Mbn {
     protected static $MbnS = ':';
 }
 
+class MbnOm1 extends Mbn {
+    protected static $MbnO = -1;
+}
+
 MbnErr::translate(function ($key, $value) {
     if ($key === 'mbn.invalid_argument') {
         return str_replace('%a%', $value['v'], 'Niepoprawny argument %a% dla konstruktora %v%');
@@ -160,17 +164,23 @@ class MbnTest {
                 echo $contents;
                 break;
             case 'docker':
+                header('Content-Type: text/plain');
                 if (env::docker) {
-                    (new SimpleHtml())->addPre(array_merge(array_map(function ($v) {
-                        return file_get_contents("http://mbn-php$v/mbn_test?php");
-                    }, [
-                        /* @formatter:off */
-                        '5-4', '5-5', '5-6',
-                        '7-0', '7-1', '7-2', '7-3', '7-4',
-                        '8-0', '8-1', '8-2', '8-3', '8-4', '8-5',
-                        /* @formatter:on */
-                    ]),
-                        ["---", self::$phpTestResult]))->render();
+                    foreach (
+                        [
+                            /* @formatter:off */
+                            '5-4', '5-5', '5-6',
+                            '7-0', '7-1', '7-2', '7-3', '7-4',
+                            '8-0', '8-1', '8-2', '8-3', '8-4', '8-5', '8-6',
+                            /* @formatter:on */
+                        ] as $v
+                    ) {
+                        echo (($v !== (PHP_MAJOR_VERSION . '-' . PHP_MINOR_VERSION))
+                                ? file_get_contents("http://mbn-php$v/mbn_test?php")
+                                : (' ' . self::testMbnResult(false))) . PHP_EOL;
+                        flush();
+                    }
+
                 } else {
                     (new SimpleHtml())->addErrorDiv('docker disabled')->render();
                 }

@@ -1,4 +1,4 @@
-<?php /* Mbn v1.52.2 / 27.07.2024 | https://mbn.li | Copyright (c) 2016-2024 Mikołaj Błajek | https://mbn.li/LICENSE */
+<?php /* Mbn v1.53.0 / 28.11.2026 | https://mbn.li | Copyright (c) 2016-2026 Mikołaj Błajek | https://mbn.li/LICENSE */
 namespace Mbn;
 class MbnErr extends \Exception {
     /* Common error message object */
@@ -6,6 +6,7 @@ class MbnErr extends \Exception {
        'invalid_argument' => 'invalid argument: %v%',
        'invalid_format' => 'invalid format: %v%',
        'limit_exceeded' => 'value exceeded %v% digits limit',
+       'operations_limit' => 'calculation exceeded %v% operations limit',
        'calc' => [
           'undefined' => 'undefined: %v%',
           'unexpected' => 'unexpected: %v%'
@@ -27,7 +28,8 @@ class MbnErr extends \Exception {
           'invalid_truncation' => 'invalid truncation (bool): %v%',
           'invalid_evaluating' => 'invalid evaluating (bool, null): %v%',
           'invalid_formatting' => 'invalid formatting (bool): %v%',
-          'invalid_limit' => 'invalid digit limit (positive int): %v%'
+          'invalid_limit' => 'invalid digit limit (positive int): %v%',
+          'invalid_operations' => 'invalid operations limit (positive int): %v%'
        ],
        'fact' => [
           'invalid_value' => 'factorial of invalid value (non-negative integer): %v%'
@@ -72,6 +74,9 @@ class MbnErr extends \Exception {
         }
         if (is_string($val)) {
             return '"' . $val . '"';
+        }
+        if (is_float($val) && is_nan($val)) {
+            return 'NAN';
         }
         if (is_scalar($val)) {
             return is_bool($val) ? ($val ? 'true' : 'false') : (string)$val;
