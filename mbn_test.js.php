@@ -12,12 +12,15 @@ function displayResult(displayTestStatusOpt) {
     var Mbn2nef = Mbn.extend({MbnE: false, MbnF: true});
     var Mbn4yec = Mbn.extend({MbnP: 4, MbnE: true, MbnS: ",", MbnL: 20});
     var wrapBigInt = function (x) {
-        return ((typeof BigInt) === "undefined") ? BigInt(x) : String(x);
+        return ((typeof BigInt) === "undefined") ? String(x) : BigInt(x);
     }
 
     Mbn.MbnErr.translate(function (key, value) {
         if (key === "mbn.invalid_argument") {
             return "Niepoprawny argument %a% dla konstruktora %v%".replace("%a%", value.v);
+        }
+        if (key === "mbn.sqrt.negative_value") {
+            throw new TypeError("translation failed");
         }
     });
 

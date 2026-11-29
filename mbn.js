@@ -113,8 +113,18 @@ var Mbn = (function () {
         this.message = message;
     };
     var valFlatToMsgString = function (val) {
-        return ioArr(val) ? "[..]" :
-            ((typeof val === "string") ? ("\"" + val + "\"") : String(val));
+        if (ioArr(val)) {
+            return "[..]";
+        }
+        if (typeof val === "string") {
+            return "\"" + val + "\"";
+        }
+        try {
+            return String(val);
+        } catch (e) {
+            //object without toString, e.g. Object.create(null)
+            return "(object)";
+        }
     }
     var valToMsgString = function (val) {
         if (ioArr(val)) {
@@ -266,14 +276,16 @@ var Mbn = (function () {
         }
         var oc = 0;
         var oi = function (n) {
-            oc += (n || 1)
+            //step overhead (calls, new objects, loop iteration) costs about as much as 8 digit operations
+            oc += (n || 0) + 8;
             if (oc > MbnO) {
                 throwMbnErr('operations_limit', MbnO);
             }
         }
         /**Fix digits bigger than 9, remove leading zeros
-         * @param {Mbn} a*/
-        var ppCarry = function (a) {
+         * @param {Mbn} a
+         * @param {number=} fd number of fraction digits above MbnP, not counted for digit limit*/
+        var ppCarry = function (a, fd) {
             var ad = a._d;
             var adlm1 = ad.length - 1;
             var i = adlm1;
@@ -299,9 +311,12 @@ var Mbn = (function () {
                     i--;
                 }
             }
-            while (adlm1 > MbnP && ad[0] === 0) {
-                ad.shift();
-                adlm1--;
+            //leading zeros removed at once, shifting them one by one is quadratic
+            for (i = 0; adlm1 - i > MbnP && ad[i] === 0; i++) {
+            }
+            if (i !== 0) {
+                ad.splice(0, i);
+                adlm1 -= i;
             }
             while (adlm1 < MbnP) {
                 ad.unshift(0);
@@ -313,7 +328,7 @@ var Mbn = (function () {
                     i++;
                 }
                 a._s *= (i <= adlm1) ? 1 : 0;
-            } else if (adlm1 - MbnP > MbnL) {
+            } else if (adlm1 - MbnP - (fd || 0) > MbnL) {
                 throwMbnErr("limit_exceeded", MbnL);
             }
 
@@ -428,7 +443,7 @@ var Mbn = (function () {
             }
             mbn._d = d;
             mbn._s = s;
-            ppRoundLast(a);
+            ppRoundLast(mbn);
             return mbn;
         };
         /**@param {Mbn} n
@@ -463,6 +478,7 @@ var Mbn = (function () {
             }
             var l = Math.max(al + MbnP, nl);
             var i, c, cs = 0;
+            oi(l);
             for (i = 0; i <= l; i++) {
                 c = (i < nl) ? (nn.charCodeAt(i) - 48) : 0;
                 if (c >= 0 && c <= 9) {
@@ -492,7 +508,8 @@ var Mbn = (function () {
             var mbn = a || ppNew0();
             if (ioMbn(n)) {
                 return ppNewMbn(n, mbn)
-            } else if (n && n.toString === Array.prototype.toString) {
+            } else if (n && (typeof n.toString !== "function" || n.toString === Array.prototype.toString
+                || n.toString === Object.prototype.toString)) {
                 throwMbnErr("invalid_argument", n);
             }
             return ppNewString((n !== null) ? String(n) : "0", mbn, v);
@@ -577,7 +594,7 @@ var Mbn = (function () {
                 }
                 df = df.slice(0, i + 1);
             }
-            var r = ((a._s < 0) ? "-" : "") + di.join("");
+            var r = ((v._s < 0) ? "-" : "") + di.join("");
             if (df.length > 0) {
                 r += o.MbnS + df.join("");
             }
@@ -610,11 +627,12 @@ var Mbn = (function () {
                 if (ld !== 0) {
                     return (ld > 0) ? a._s : -a._s;
                 }
-                oi(bl);
-                for (var i = 0; i < bl; i++) {
-                    if (a._d[i] !== b._d[i]) {
-                        return (a._d[i] > b._d[i]) ? a._s : -a._s;
-                    }
+                for (var i = 0; i < bl && a._d[i] === b._d[i]; i++) {
+                }
+                //counts compared digits, comparison usually ends at first ones
+                oi(i + 1);
+                if (i < bl) {
+                    return (a._d[i] > b._d[i]) ? a._s : -a._s;
                 }
                 return 0;
             }
@@ -715,20 +733,35 @@ var Mbn = (function () {
             }
             return r;
         };
+        /**Exact product with 2 * MbnP fraction digits, not rounded
+         * @param {Mbn} a
+         * @param {Mbn} b
+         * @param {number=} ld number of integer digits above MbnL allowed in result
+         * @return {Mbn}*/
+        var pfMulExact = function (a, b, ld) {
+            var r = ppNew0(), ad = a._d, bd = b._d, al = ad.length, bl = bd.length, rd = [], i, j, adi;
+            for (i = al + bl - 1; i > 0; i--) {
+                rd.push(0);
+            }
+            oi(al * bl);
+            for (i = 0; i < al; i++) {
+                adi = ad[i];
+                if (adi !== 0) {
+                    for (j = 0; j < bl; j++) {
+                        rd[i + j] += adi * bd[j];
+                    }
+                }
+            }
+            r._d = rd;
+            r._s = a._s * b._s;
+            ppCarry(r, MbnP + (ld || 0));
+            return r;
+        };
         /**@param {Mbn} a
          * @param {Mbn} b
          * @return {Mbn}*/
         var pfMul = function (a, b) {
-            var r = ppNewMbn(b);
-            r._d = [];
-            oi(a._d.length * b._d.length);
-            for (var i = 0; i < a._d.length; i++) {
-                for (var j = 0; j < b._d.length; j++) {
-                    r._d[i + j] = a._d[i] * b._d[j] + (r._d[i + j] || 0);
-                }
-            }
-            r._s = a._s * b._s;
-            ppCarry(r);
+            var r = pfMulExact(a, b);
             if (MbnP >= 1) {
                 if (MbnP > 1) {
                     r._d = r._d.slice(0, 1 - MbnP);
@@ -754,35 +787,44 @@ var Mbn = (function () {
             while (y[0] === 0) {
                 y.shift();
             }
-            while (x[0] === 0) {
-                x.shift();
+            //last non-zero digit of divisor; zeros after it, also those added below, don't change subtraction
+            var yz = y.length - 1;
+            while (y[yz] === 0) {
+                yz--;
+            }
+            //remainder is x from index xo, leading zeros are skipped by moving xo, shifting x would be quadratic
+            var xo = 0;
+            while (x[xo] === 0) {
+                xo++;
             }
             var mp = MbnP + 1;
-            while (y.length < x.length) {
+            while (y.length < x.length - xo) {
                 y.push(0);
                 mp++;
             }
             var i, xl, yl;
             do {
-                while ((x[(xl = x.length) - 1] + y[(yl = y.length) - 1]) === 0) {
+                while ((x[x.length - 1] + y[(yl = y.length) - 1]) === 0) {
                     x.pop();
                     y.pop();
                 }
+                xl = x.length - xo;
                 var xge = (xl >= yl);
                 if (xl === yl) {
-                    oi(xl);
                     for (i = 0; i < xl; i++) {
-                        if (x[i] !== y[i]) {
-                            xge = x[i] > y[i];
+                        if (x[xo + i] !== y[i]) {
+                            xge = x[xo + i] > y[i];
                             break;
                         }
                     }
+                    //counts compared digits, comparison usually ends at first ones
+                    oi(i + 1);
                 }
                 if (xge) {
                     ra[p]++;
-                    var ld = xl - yl;
-                    oi(yl);
-                    for (i = yl - 1; i >= 0; i--) {
+                    var ld = xo + xl - yl;
+                    oi(yz + 1);
+                    for (i = yz; i >= 0; i--) {
                         if (x[i + ld] < y[i]) {
                             x[i + ld - 1]--;
                             x[i + ld] += 10 - y[i];
@@ -795,10 +837,10 @@ var Mbn = (function () {
                     p++;
                     ra[p] = 0;
                 }
-                while (x[0] === 0) {
-                    x.shift();
+                while (x[xo] === 0) {
+                    xo++;
                 }
-            } while (x.length !== 0 && p <= mp);
+            } while (x.length !== xo && p <= mp);
             while (p <= mp) {
                 ra[++p] = 0;
             }
@@ -897,19 +939,51 @@ var Mbn = (function () {
          * @return {Mbn}*/
         var pfSqrt = function (a) {
             var t = pfMul(a, ppNewInt(100));
-            var r = ppNewMbn(t);
-            if (r._s === -1) {
+            if (t._s === -1) {
                 throwMbnErr("sqrt.negative_value", a);
             }
-            if (r._s === 1) {
-                var mbn2 = ppNewInt(2), cmp = 0, lastCmp, lastR, cnt = 0;
+            var r = t, i;
+            if (t._s === 1) {
+                //start from 10^ceil(e/2) >= sqrt(t), where 10^(e-1) <= t < 10^e, also for t < 1
+                var f = 0;
+                while (t._d[f] === 0) {
+                    f++;
+                }
+                var e = t._d.length - MbnP - f;
+                var c = (e >= 0) ? ((e + 1) >> 1) : -((-e) >> 1);
+                r = ppNewMbn(mbn1);
+                if (c >= 0) {
+                    for (i = c; i > 0; i--) {
+                        r._d.push(0);
+                    }
+                } else {
+                    r._d[0] = 0;
+                    r._d[-c] = 1;
+                }
+                var mbn5 = ppNewInt(5), lastR;
+                //in units of the last digit a step is r' = round((r + round(t / r)) / 2); it is never below
+                //floor(sqrt(t)), and from r >= sqrt(t) it never increases, so r strictly decreases to a fixed point,
+                //floor(sqrt(t)) or one more; a start below sqrt(t) would need one step before this loop
                 do {
                     lastR = r;
-                    lastCmp = cmp;
-                    r = pfDiv(pfAdd(r, pfDiv(t, r)), mbn2);
-                    cmp = pfCmp(lastR, r, mbn0);
-                    cnt += (cmp * lastCmp === -1) ? 1 : 0;
-                } while (cmp === 1 || (cmp === -1 && cnt < 4));
+                    //division by 2 as multiplication by 5 and removing the last digit, which is cheaper
+                    r = pfMul(mbn5, pfAdd(r, pfDiv(t, r)));
+                    ppRoundLast(r);
+                } while (pfCmp(lastR, r, mbn0) === 1);
+                //rounding the fixed point one unit above floor again would give a wrong last digit; floor with one more
+                //digit rounded half-up is exact, so go down to floor, comparing exact squares with 2 * MbnP fraction digits
+                var t2 = ppNewMbn(t);
+                for (i = 0; i < MbnP; i++) {
+                    t2._d.push(0);
+                }
+                ppCarry(t2, MbnP);
+                var ulp = ppNewInt(0);
+                ulp._d[ulp._d.length - 1] = 1;
+                ulp._s = 1;
+                //square of the fixed point may have one integer digit more than t, e.g. 100^2 for t = 9900
+                while (pfCmp(pfMulExact(r, r, 1), t2, mbn0) === 1) {
+                    r = pfSub(r, ulp);
+                }
                 ppRoundLast(r);
             }
             return r
@@ -929,11 +1003,26 @@ var Mbn = (function () {
             }
             var ns = n._s;
             n._s *= n._s;
-            var ni = pfToNumber(n);
             var rx = ppNewMbn(a);
+            var i;
+            if (pfCmp(pfAbs(rx), mbn1, mbn0) === 0) {
+                //(-1)^n and 1^n depend only on parity of n, which may be too big even for a number
+                return ppNewInt((rx._s === -1 && n._d[n._d.length - MbnP - 1] % 2 === 1) ? -1 : 1);
+            }
+            if (rx._s === 0 && ns === 1) {
+                return rx;
+            }
+            var ni = pfToNumber(n);
             if (ns === -1 && pfCmp(pfAbs(rx), mbn1, mbn0) === -1) {
-                rx = pfInvm(rx);
-                ns = -ns;
+                //for |a| < 1 with exact 1/a (0.5, 0.25, 0.1) power of 1/a is exact and much cheaper than (a * 10^dd)^n
+                var inv = pfDiv(mbn1, rx), one = ppNewMbn(mbn1);
+                for (i = 0; i < MbnP; i++) {
+                    one._d.push(0);
+                }
+                if (pfCmp(pfMulExact(inv, rx), one, mbn0) === 0) {
+                    rx = inv;
+                    ns = 1;
+                }
             }
             var dd = 0;
             var cdd = 0;
@@ -955,14 +1044,24 @@ var Mbn = (function () {
                 rx = pfMul(rx, rx);
                 dd *= 2;
             }
+            if (ns === -1) {
+                //r is exactly a^n * 10^cdd, so a^-n = 10^cdd / r is rounded only once;
+                //for r with k integer digits the quotient has at least cdd - k + 1 of them
+                if (cdd - r._d.length + MbnP > MbnL) {
+                    throwMbnErr("limit_exceeded", MbnL);
+                }
+                oi(cdd);
+                var t = ppNewMbn(mbn1);
+                for (i = 0; i < cdd; i++) {
+                    t._d.push(0);
+                }
+                return pfDiv(t, r);
+            }
             if (cdd >= 1) {
                 if (cdd > 1) {
                     r._d = r._d.slice(0, 1 - cdd);
                 }
                 ppRoundLast(r);
-            }
-            if (ns === -1) {
-                r = pfInvm(r)
             }
             return r;
         };
@@ -994,6 +1093,7 @@ var Mbn = (function () {
                     throwMbnErr("split.invalid_part_count", ar);
                 }
                 n = pfToNumber(asum);
+                oi(n);
                 for (i = 0; i < n; i++) {
                     arr.push([i, mbn1]);
                 }
@@ -1009,8 +1109,9 @@ var Mbn = (function () {
                     arr.push([i, ai]);
                 }
                 if (sgns[0] && sgns[2]) {
+                    //ties keep input order, sort is not stable in older engines
                     arr.sort(function (a, b) {
-                        return asum._s * pfCmp(a[1], b[1], mbn0);
+                        return asum._s * pfCmp(a[1], b[1], mbn0) || (a[0] - b[0]);
                     });
                 }
             }
@@ -1077,7 +1178,7 @@ var Mbn = (function () {
          */
         var ppDef = function (n, v) {
             var c = (n === null), o = own(MbnConst, c ? v : n);
-            if (!/^[A-Za-z_]\w*/.test(c ? v : n)) {
+            if (!/^[A-Za-z_]\w*$/.test(c ? v : n)) {
                 throwMbnErr("def.invalid_name", c ? v : n);
             }
             if (c) {
@@ -1104,7 +1205,7 @@ var Mbn = (function () {
          * @return {Mbn|Array}
          */
         var pfReduce = function (fn, arr, b) {
-            if (!own(fnReduce, fn)) {
+            if (typeof fn !== "string" || !own(fnReduce, fn)) {
                 throwMbnErr("reduce.invalid_function", fn);
             }
             var inv = false;

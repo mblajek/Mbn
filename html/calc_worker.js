@@ -52,14 +52,20 @@ self.addEventListener("message", function (event) {
         } else {
             cache.keys().then(function (requests) {
                 var deletedRequests = 0;
+                var reinstall = function () {
+                    installFunction().then(function () {
+                        respond({status: "OK", message: "reload cache OK, " + deletedRequests + " items"});
+                    }).catch(function () {
+                        respond({status: "ERR", message: "reload cache error"});
+                    })
+                };
+                if (requests.length === 0) {
+                    reinstall();
+                }
                 requests.forEach(function (request) {
                     cache.delete(request).then(function () {
                         if (requests.length === ++deletedRequests) {
-                            installFunction().then(function () {
-                                respond({status: "OK", message: "reload cache OK, " + deletedRequests + " items"});
-                            }).catch(function () {
-                                respond({status: "ERR", message: "reload cache error"});
-                            })
+                            reinstall();
                         }
                     })
                 });

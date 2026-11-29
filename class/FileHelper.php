@@ -87,13 +87,19 @@ class FileHelper {
         return (file_put_contents($path, $contents . $addNewline) !== false);
     }
 
-    public static function clearRelease() {
+    public static function isReleaseWritable() /*:bool*/ {
+        return is_writable(self::getReleaseFilePath(''));
+    }
+
+    public static function clearRelease() /*:bool*/ {
         $releaseDirPath = self::getReleaseFilePath('');
+        $ok = true;
         foreach (scandir($releaseDirPath) as $file) {
             if ($file && $file[0] !== '.') {
-                unlink($releaseDirPath . $file);
+                $ok = unlink($releaseDirPath . $file) && $ok;
             }
         }
+        return $ok;
     }
 
     public static function getCachedHash() /*:?string*/ {
@@ -116,7 +122,8 @@ class FileHelper {
         $path = $release ? self::getReleaseFilePath($file) : self::getFilePath($file);
         if (file_exists($path)) {
             $zip = new ZipArchive();
-            if ($zip->open($path)) {
+            //open() returns an error code (truthy int) on failure
+            if ($zip->open($path) === true) {
                 return $zip;
             }
         }

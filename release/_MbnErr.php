@@ -1,4 +1,4 @@
-<?php /* Mbn v1.53.0 / 28.11.2026 | https://mbn.li | Copyright (c) 2016-2026 Mikołaj Błajek | https://mbn.li/LICENSE */
+<?php /* Mbn v1.53.0 / 29.11.2026 | https://mbn.li | Copyright (c) 2016-2026 Mikołaj Błajek | https://mbn.li/LICENSE */
 namespace Mbn;
 class MbnErr extends \Exception {
     /* Common error message object */
@@ -82,7 +82,7 @@ class MbnErr extends \Exception {
             return is_bool($val) ? ($val ? 'true' : 'false') : (string)$val;
         }
         if (is_array($val)) {
-            return '[' . ($implodeArr ? implode(',', array_map('MbnErr::valToMsgString', $val, [false])) : '..') . ']';
+            return '[' . ($implodeArr ? implode(',', array_map([__CLASS__, 'valToMsgString'], $val, [false])) : '..') . ']';
         }
         if (is_object($val) && method_exists($val, '__toString')) {
             return (string)$val;
@@ -117,6 +117,7 @@ class MbnErr extends \Exception {
             try {
                 $msg = $translation($this->errorKey, $valArr);
             } catch (\Exception $e) {
+            } catch (\Throwable $e) {
             }
         }
         if (!is_string($msg)) {

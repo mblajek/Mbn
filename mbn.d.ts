@@ -1,6 +1,6 @@
-type MbnArg = number | boolean | null | undefined | string | Mbn;
+type MbnArg = number | bigint | boolean | null | undefined | string | Mbn;
 
-type MbnOneArgFn = "set" | "abs" | "inva" | "invm" | "ceil" | "floor" | "sqrt" | "round" | "sgn" | "intp";
+type MbnOneArgFn = "set" | "abs" | "inva" | "invm" | "ceil" | "floor" | "sqrt" | "round" | "sgn" | "intp" | "fact";
 
 type MbnTwoArgFn = "min" | "max" | "add" | "sub" | "mul" | "div" | "mod" | "pow";
 
@@ -17,10 +17,37 @@ interface MbnOpt extends MbnDispOpt {
     MbnO?: number
 }
 
+interface MbnProp {
+    MbnV: string,
+    MbnP: number,
+    MbnS: "." | ",",
+    MbnT: boolean,
+    MbnE: boolean | null,
+    MbnF: boolean,
+    MbnL: number,
+    MbnO: number
+}
+
+interface MbnErr {
+    errorKey: string;
+    errorValues: Record<string, string>;
+    message: string;
+}
+
+interface MbnErrConstructor {
+    new(errorKey: string, errorValues: Record<string, string>, message: string): MbnErr;
+
+    translate(translation: ((key: string, values: Record<string, string>) => string | null | undefined) | null): void;
+
+    prototype: MbnErr;
+}
+
 interface Mbn {
     set(b: MbnArg): Mbn;
 
     toString(): string;
+
+    toJSON(): string;
 
     format(f?: boolean | MbnDispOpt): string;
 
@@ -91,13 +118,17 @@ interface MbnConstructor {
 
     calc(exp: string, vars?: Partial<Record<string, MbnArg>>): Mbn;
 
-    check(exp: string): string[] | false;
+    check(exp: string, omitOptional?: boolean): string[] | false;
+
+    prop(): MbnProp;
 
     prototype: Mbn;
 }
 
 interface MbnConstructorParent extends MbnConstructor {
     extend(opt?: number | MbnOpt): MbnConstructor;
+
+    MbnErr: MbnErrConstructor;
 }
 
 declare const Mbn: MbnConstructorParent;

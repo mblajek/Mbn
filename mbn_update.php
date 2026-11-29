@@ -22,12 +22,22 @@ function updateMbn($githubZip, $query) {
             $allFilesZip [$fileName] = strlen($fileContentsZip) . '-' . hash('sha256', $fileContentsZip);
             $allContentsZip[$fileName] = $fileContentsZip;
         }
+        if (!$allFilesZip) {
+            //otherwise every local file would be listed for deletion
+            return 'Empty zip';
+        }
         return ['files' => $allFilesZip, 'contents' => $allContentsZip];
     }
 
     $githubZipContents = file_get_contents(env::githubZip);
+    if (!$githubZipContents) {
+        return 'Failed to download zip';
+    }
 
-    FileHelper::putFile($githubZip, $githubZipContents, false, true);
+    if (!FileHelper::putFile($githubZip, $githubZipContents, false, true)) {
+        //otherwise an old zip from a previous run would be compared
+        return 'Failed to save zip';
+    }
     $allFilesAndContentsZip = getAllFilesZip($githubZip);
     if (is_string($allFilesAndContentsZip)) {
         return $allFilesAndContentsZip;

@@ -44,6 +44,9 @@ MbnErr::translate(function ($key, $value) {
     if ($key === 'mbn.invalid_argument') {
         return str_replace('%a%', $value['v'], 'Niepoprawny argument %a% dla konstruktora %v%');
     }
+    if ($key === 'mbn.sqrt.negative_value') {
+        return @(1 % 0); // DivisionByZeroError (an Error, not an Exception) on PHP 7+, false on 5.x
+    }
     return null;
 });
 

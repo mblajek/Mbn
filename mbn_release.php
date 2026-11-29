@@ -155,11 +155,27 @@ function releaseMbn() {
         $filesToSave[$mbnClassName . '.php'] = $licensePhp . $mbnClassLines;
     }
 
-    $filesToSave['v'] = json_encode(['mbn_js' => $versionJs, 'mbn_php' => $versionPhp, 'hash' => $newHash]);
+    $versionFile = json_encode(['mbn_js' => $versionJs, 'mbn_php' => $versionPhp, 'hash' => $newHash]);
 
-    FileHelper::clearRelease();
+    //checked before anything is removed, so failure doesn't leave release half-deleted
+    if (!FileHelper::isReleaseWritable()) {
+        return 'update failed: release directory is not writable';
+    }
+    if (!FileHelper::clearRelease()) {
+        return 'update failed: cannot remove old release files';
+    }
+    $notSaved = [];
     foreach ($filesToSave as $fileName => $fileContents) {
-        FileHelper::putFile($fileName, $fileContents, true);
+        if (!FileHelper::putFile($fileName, $fileContents, true)) {
+            $notSaved[] = $fileName;
+        }
+    }
+    //hash file only after all other files, otherwise next release would see failed one as up-to-date
+    if (!$notSaved && !FileHelper::putFile('v', $versionFile, true)) {
+        $notSaved[] = 'v';
+    }
+    if ($notSaved) {
+        return 'update failed, files not saved: ' . implode(', ', $notSaved);
     }
 
     return 'update finished: JS ' . $versionJs . ', PHP ' . $versionPhp;

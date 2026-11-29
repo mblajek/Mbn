@@ -485,9 +485,9 @@ $hashChanged = ($hashCurrent !== FileHelper::getCachedHash());
             evaluate
             <br>MbnO can avoid interface freeze or server overload
             <br>hint: internal operation counter is reset every time any public function/constructor is called
-            <br><span class="monoInline">new Mbn("sqrt(36!)+a", {a: "=sqrt(36!)"})</span> - done at once, exception
-            <br><span class="monoInline">new Mbn("sqrt(36!)+a", {a: new Mbn("=sqrt(36!)")})</span> - 2 constructor calls
-            <br><span class="monoInline">(new Mbn("=sqrt(36!)")).div("=sqrt(36!)")</span> - constructor and function
+            <br><span class="monoInline">new Mbn("260!+a", {a: "=260!"})</span> - done at once, exception
+            <br><span class="monoInline">new Mbn("260!+a", {a: new Mbn("=260!")})</span> - 2 constructor calls
+            <br><span class="monoInline">(new Mbn("=260!")).div("=260!")</span> - constructor and function
             <ul>
                 <li>Default: 1000000 (1M) - tens of milliseconds on modern hardware</li>
             </ul>
@@ -688,13 +688,13 @@ $hashChanged = ($hashCurrent !== FileHelper::getCachedHash());
         <li><span class="monoInline">mbn.limit_exceeded</span> - value reaches limit of digits from MbnL
             <ul>
                 <li>errorValues.v is MbnL, exact value which caused exception is unknown</li>
-                <li><span class="monoInline">new Mbn("=1000^1000")</span>, <span class="monoInline">(new Mbn(10)).pow(1000)</span></li>
+                <li><span class="monoInline">new Mbn("=1000^1000")</span>, <span class="monoInline">(new Mbn(10)).pow(1001)</span></li>
             </ul>
         </li>
         <li><span class="monoInline">mbn.operations_limit</span> - calculations reached operations limit from MbnO
             <ul>
                 <li>errorValues.v is MbnO, exact value which caused exception is unknown</li>
-                <li><span class="monoInline">new Mbn("=sqrt(99!)")</span>, <span class="monoInline">new Mbn("=((445!/444!)!/444!)!")</span></li>
+                <li><span class="monoInline">new Mbn("=400!")</span>, <span class="monoInline">new Mbn("=((445!/444!)!/444!)!")</span></li>
             </ul>
         </li>
         <li><span class="monoInline">mbn.div.zero_divisor</span> - division by zero

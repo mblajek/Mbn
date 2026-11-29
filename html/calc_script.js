@@ -142,6 +142,11 @@ window.addEventListener("load", function () {
             ["catch"](function (error) {
                 console.error('Registration failed: ' + error);
             }).then(function (sw) {
+            if (!sw) {
+                //registration failed, already logged
+                elements.reloadAll.disabled = true;
+                return;
+            }
             if (sw.active === null) {
                 out.print("reloading 2/2")
                 locationReload();
