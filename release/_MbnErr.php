@@ -47,6 +47,7 @@ class MbnErr extends \Exception {
        ],
        'split' => [
           'invalid_part_count' => 'only positive integer number of parts supported: %v%',
+          'limit_exceeded' => 'number of parts exceeded %v% limit',
           'zero_part_sum' => 'cannot split value when sum of parts is zero'
        ],
        'sqrt' => [
@@ -72,22 +73,23 @@ class MbnErr extends \Exception {
         if ($val === null) {
             return 'null';
         }
-        if (is_string($val)) {
+        if (\is_string($val)) {
             return '"' . $val . '"';
         }
-        if (is_float($val) && is_nan($val)) {
+        if (\is_float($val) && \is_nan($val)) {
             return 'NAN';
         }
-        if (is_scalar($val)) {
-            return is_bool($val) ? ($val ? 'true' : 'false') : (string)$val;
+        if (\is_scalar($val)) {
+            return \is_bool($val) ? ($val ? 'true' : 'false') : (string)$val;
         }
-        if (is_array($val)) {
-            return '[' . ($implodeArr ? implode(',', array_map([__CLASS__, 'valToMsgString'], $val, [false])) : '..') . ']';
+        if (\is_array($val)) {
+            //array_map pads [false] with nulls (falsy, so nested arrays are '..'), but it would also turn [] into [null]
+            return '[' . ($implodeArr ? (empty($val) ? '' : \implode(',', \array_map([__CLASS__, 'valToMsgString'], $val, [false]))) : '..') . ']';
         }
-        if (is_object($val) && method_exists($val, '__toString')) {
+        if (\is_object($val) && \method_exists($val, '__toString')) {
             return (string)$val;
         }
-        return '(' . gettype($val) . (is_object($val) ? (' ' . get_class($val)) : '') . ')';
+        return '(' . \gettype($val) . (\is_object($val) ? (' ' . \get_class($val)) : '') . ')';
     }
 
     /**
@@ -99,13 +101,13 @@ class MbnErr extends \Exception {
      */
     public function __construct($key, $values = null, $multi = false) {
         $valArr = [];
-        if (func_num_args() !== 1) {
-            if (!is_array($values) || $multi !== true) {
+        if (\func_num_args() !== 1) {
+            if (!\is_array($values) || $multi !== true) {
                 $values = ['v' => $values];
             }
             foreach ($values as $name => $val) {
                 $val = static::valToMsgString($val);
-                $valArr[$name] = ((strlen($val) > 20) ? (substr($val, 0, 18) . '..') : $val);
+                $valArr[$name] = ((\strlen($val) > 20) ? (\substr($val, 0, 18) . '..') : $val);
             }
         }
         $this->errorKey = 'mbn.' . $key;
@@ -113,16 +115,16 @@ class MbnErr extends \Exception {
 
         $msg = null;
         $translation = static::$errTranslation;
-        if (is_callable($translation)) {
+        if (\is_callable($translation)) {
             try {
                 $msg = $translation($this->errorKey, $valArr);
             } catch (\Exception $e) {
             } catch (\Throwable $e) {
             }
         }
-        if (!is_string($msg)) {
-            $keyArr = explode('.', $key);
-            $keyArrLength = count($keyArr);
+        if (!\is_string($msg)) {
+            $keyArr = \explode('.', $key);
+            $keyArrLength = \count($keyArr);
             $msg = 'Mbn';
             if ($keyArrLength > 1) {
                 $msg .= '.' . $keyArr[0];
@@ -130,7 +132,7 @@ class MbnErr extends \Exception {
             $subMessages = &static::$messages;
             foreach ($keyArr as $word) {
                 $nextSubMessages = &$subMessages[$word];
-                if (is_array($nextSubMessages) && isset($nextSubMessages['_'])) {
+                if (\is_array($nextSubMessages) && isset($nextSubMessages['_'])) {
                     $nextSubMessages = &$subMessages[$nextSubMessages['_']];
                 }
                 $subMessages = &$nextSubMessages;
@@ -138,7 +140,7 @@ class MbnErr extends \Exception {
             $msg .= ' error: ' . $subMessages;
         }
         foreach ($valArr as $name => &$val) {
-            $msg = str_replace('%' . $name . '%', $val, $msg);
+            $msg = \str_replace('%' . $name . '%', $val, $msg);
         }
         unset($val);
         parent::__construct($msg);

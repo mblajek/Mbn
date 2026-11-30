@@ -1,5 +1,11 @@
 <?php
 
+//on PHP 7+ the library is tested in strict mode, code that works in strict mode works the same in coercive mode
+if (PHP_MAJOR_VERSION >= 7 && !class_exists('Mbn', false)) {
+    eval('declare(strict_types=1);' . substr(file_get_contents(__DIR__ . '/../mbn.php'), strlen('<?php')));
+    define('MBN_TEST_STRICT', true);
+}
+
 /**
  * @noinspection PhpRedundantCatchClauseInspection
  * @noinspection PhpUndefinedClassInspection
@@ -38,6 +44,10 @@ class MbnColon extends Mbn {
 
 class MbnOm1 extends Mbn {
     protected static $MbnO = -1;
+}
+
+class MbnPfloat extends Mbn {
+    protected static $MbnP = 2.0;
 }
 
 MbnErr::translate(function ($key, $value) {
@@ -80,6 +90,8 @@ class MbnTest {
                 $evv = $s->errorKey . ' ' . $s->getMessage();
             } catch (Exception $s) {
                 $evv = $s->getMessage();
+            } catch (Throwable $s) {
+                $evv = get_class($s) . ': ' . $s->getMessage();
             }
             $reql = strlen($req);
             if ($reql !== 0 && $req[$reql - 1] === '*') {
@@ -143,6 +155,7 @@ class MbnTest {
         }
         $testPHP['time'] = round((microtime(true) - $startTimePHP) * 1000);
         $testPHP['env'] = 'PHP_' . PHP_VERSION;
+        $testPHP['strict'] = defined('MBN_TEST_STRICT');
 
         if ($testPHP['status'] === 'OK') {
             FileHelper::putFile($phpCheckFile, json_encode($testPHP + ['cache' => $time]));

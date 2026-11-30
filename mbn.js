@@ -63,6 +63,7 @@ var Mbn = (function () {
         },
         split: {
             invalid_part_count: "only positive integer number of parts supported: %v%",
+            limit_exceeded: "number of parts exceeded %v% limit",
             zero_part_sum: "cannot split value when sum of parts is zero"
         },
         sqrt: {
@@ -942,51 +943,52 @@ var Mbn = (function () {
             if (t._s === -1) {
                 throwMbnErr("sqrt.negative_value", a);
             }
-            var r = t, i;
-            if (t._s === 1) {
-                //start from 10^ceil(e/2) >= sqrt(t), where 10^(e-1) <= t < 10^e, also for t < 1
-                var f = 0;
-                while (t._d[f] === 0) {
-                    f++;
-                }
-                var e = t._d.length - MbnP - f;
-                var c = (e >= 0) ? ((e + 1) >> 1) : -((-e) >> 1);
-                r = ppNewMbn(mbn1);
-                if (c >= 0) {
-                    for (i = c; i > 0; i--) {
-                        r._d.push(0);
-                    }
-                } else {
-                    r._d[0] = 0;
-                    r._d[-c] = 1;
-                }
-                var mbn5 = ppNewInt(5), lastR;
-                //in units of the last digit a step is r' = round((r + round(t / r)) / 2); it is never below
-                //floor(sqrt(t)), and from r >= sqrt(t) it never increases, so r strictly decreases to a fixed point,
-                //floor(sqrt(t)) or one more; a start below sqrt(t) would need one step before this loop
-                do {
-                    lastR = r;
-                    //division by 2 as multiplication by 5 and removing the last digit, which is cheaper
-                    r = pfMul(mbn5, pfAdd(r, pfDiv(t, r)));
-                    ppRoundLast(r);
-                } while (pfCmp(lastR, r, mbn0) === 1);
-                //rounding the fixed point one unit above floor again would give a wrong last digit; floor with one more
-                //digit rounded half-up is exact, so go down to floor, comparing exact squares with 2 * MbnP fraction digits
-                var t2 = ppNewMbn(t);
-                for (i = 0; i < MbnP; i++) {
-                    t2._d.push(0);
-                }
-                ppCarry(t2, MbnP);
-                var ulp = ppNewInt(0);
-                ulp._d[ulp._d.length - 1] = 1;
-                ulp._s = 1;
-                //square of the fixed point may have one integer digit more than t, e.g. 100^2 for t = 9900
-                while (pfCmp(pfMulExact(r, r, 1), t2, mbn0) === 1) {
-                    r = pfSub(r, ulp);
-                }
-                ppRoundLast(r);
+            if (t._s === 0) {
+                return t;
             }
-            return r
+            var r, i;
+            //start from 10^ceil(e/2) >= sqrt(t), where 10^(e-1) <= t < 10^e, also for t < 1
+            var f = 0;
+            while (t._d[f] === 0) {
+                f++;
+            }
+            var e = t._d.length - MbnP - f;
+            var c = (e >= 0) ? ((e + 1) >> 1) : -((-e) >> 1);
+            r = ppNewMbn(mbn1);
+            if (c >= 0) {
+                for (i = c; i > 0; i--) {
+                    r._d.push(0);
+                }
+            } else {
+                r._d[0] = 0;
+                r._d[-c] = 1;
+            }
+            var mbn5 = ppNewInt(5), lastR;
+            //in units of the last digit a step is r' = round((r + round(t / r)) / 2); it is never below
+            //floor(sqrt(t)), and from r >= sqrt(t) it never increases, so r strictly decreases to a fixed point,
+            //floor(sqrt(t)) or one more; a start below sqrt(t) would need one step before this loop
+            do {
+                lastR = r;
+                //division by 2 as multiplication by 5 and removing the last digit, which is cheaper
+                r = pfMul(mbn5, pfAdd(r, pfDiv(t, r)));
+                ppRoundLast(r);
+            } while (pfCmp(lastR, r, mbn0) === 1);
+            //rounding the fixed point one unit above floor again would give a wrong last digit; floor with one more
+            //digit rounded half-up is exact, so go down to floor, comparing exact squares with 2 * MbnP fraction digits
+            var t2 = ppNewMbn(t);
+            for (i = 0; i < MbnP; i++) {
+                t2._d.push(0);
+            }
+            ppCarry(t2, MbnP);
+            var ulp = ppNewInt(0);
+            ulp._d[ulp._d.length - 1] = 1;
+            ulp._s = 1;
+            //square of the fixed point may have one integer digit more than t, e.g. 100^2 for t = 9900
+            while (pfCmp(pfMulExact(r, r, 1), t2, mbn0) === 1) {
+                r = pfSub(r, ulp);
+            }
+            ppRoundLast(r);
+            return r;
         };
         /**@param {Mbn} a
          * @return {Mbn}*/
@@ -1093,6 +1095,9 @@ var Mbn = (function () {
                     throwMbnErr("split.invalid_part_count", ar);
                 }
                 n = pfToNumber(asum);
+                if (n > MbnL) {
+                    throwMbnErr("split.limit_exceeded", MbnL);
+                }
                 oi(n);
                 for (i = 0; i < n; i++) {
                     arr.push([i, mbn1]);
@@ -1178,7 +1183,8 @@ var Mbn = (function () {
          */
         var ppDef = function (n, v) {
             var c = (n === null), o = own(MbnConst, c ? v : n);
-            if (!/^[A-Za-z_]\w*$/.test(c ? v : n)) {
+            //test() would convert null or true to a valid name
+            if (typeof (c ? v : n) !== "string" || !/^[A-Za-z_]\w*$/.test(c ? v : n)) {
                 throwMbnErr("def.invalid_name", c ? v : n);
             }
             if (c) {

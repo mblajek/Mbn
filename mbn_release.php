@@ -78,15 +78,14 @@ function releaseMbn() {
                 }
                 continue;
             }
-            if ($stSpace && preg_match('/\\w\\w/', $c0 . $c)) {
+            //space before "\" stays, on PHP 8 "return\count" or "extends\Exception" is one qualified name
+            if ($stSpace && preg_match('/\\w[\\w\\\\]/', $c0 . $c)) {
                 $mbn_min_php_out .= ' ';
             }
             $mbn_min_php_out .= $c;
             $c0 = $c;
             $stSpace = false;
         }
-        $mbn_min_php_out = str_replace('extends\\Exception', 'extends \\Exception', $mbn_min_php_out);
-        $mbn_min_php_out = str_replace('implements\\JsonSerializable', 'implements \\JsonSerializable', $mbn_min_php_out);
         //before PHP 8 attribute is a comment, so it has to end the line
         $mbn_min_php_out = str_replace('#[\\ReturnTypeWillChange]', "#[\\ReturnTypeWillChange]\n", $mbn_min_php_out);
         eval(removePhpTag($mbn_min_php_out));
@@ -102,10 +101,51 @@ function releaseMbn() {
         return $mbn_min_php_out;
     }
 
+    //in namespaced Mbn.php unqualified call is resolved at runtime, \count() or \is_array() is compiled to opcode
+    function checkNativeCalls($code) {
+        $tokens = token_get_all($code);
+        $skip = [T_WHITESPACE, T_COMMENT, T_DOC_COMMENT];
+        $notCall = [T_OBJECT_OPERATOR, T_DOUBLE_COLON, T_FUNCTION, T_NEW, T_NS_SEPARATOR];
+        if (defined('T_NULLSAFE_OBJECT_OPERATOR')) {
+            $notCall[] = T_NULLSAFE_OBJECT_OPERATOR;
+        }
+        $internal = array_flip(get_defined_functions()['internal']);
+        $tokenCount = count($tokens);
+        //[id, text] of two previous tokens, "&" is a token array on PHP 8.1+
+        $prev = [null, null];
+        $prevPrev = [null, null];
+        $found = [];
+        for ($i = 0; $i < $tokenCount; $i++) {
+            $token = is_array($tokens[$i]) ? $tokens[$i] : [$tokens[$i], $tokens[$i]];
+            if (in_array($token[0], $skip, true)) {
+                continue;
+            }
+            //"function &count(" declares a function returning reference
+            if ($token[0] === T_STRING && !in_array($prev[0], $notCall, true)
+               && !($prev[1] === '&' && $prevPrev[0] === T_FUNCTION) && isset($internal[strtolower($token[1])])) {
+                $j = $i + 1;
+                while ($j < $tokenCount && is_array($tokens[$j]) && in_array($tokens[$j][0], $skip, true)) {
+                    $j++;
+                }
+                if ($j < $tokenCount && $tokens[$j] === '(') {
+                    $found[] = $token[1] . ':' . $token[2];
+                }
+            }
+            $prevPrev = $prev;
+            $prev = $token;
+        }
+        if ($found) {
+            throw new Exception('built-in functions in mbn.php have to be called with "\\" (function:line): '
+               . implode(', ', $found));
+        }
+    }
+
     $errors = [];
 
     try {
         $mbn_min_js = checkMinifyJS($errors);
+        //after checkMinifyJS, which allows release only in docker
+        checkNativeCalls($mbn_php);
         $mbn_min_php = minifyCheckPHP($errors);
     } catch (Exception $e) {
         return $e->getMessage();

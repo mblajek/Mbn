@@ -46,6 +46,7 @@ class MbnErr extends \Exception {
        ],
        'split' => [
           'invalid_part_count' => 'only positive integer number of parts supported: %v%',
+          'limit_exceeded' => 'number of parts exceeded %v% limit',
           'zero_part_sum' => 'cannot split value when sum of parts is zero'
        ],
        'sqrt' => [
@@ -71,22 +72,23 @@ class MbnErr extends \Exception {
         if ($val === null) {
             return 'null';
         }
-        if (is_string($val)) {
+        if (\is_string($val)) {
             return '"' . $val . '"';
         }
-        if (is_float($val) && is_nan($val)) {
+        if (\is_float($val) && \is_nan($val)) {
             return 'NAN';
         }
-        if (is_scalar($val)) {
-            return is_bool($val) ? ($val ? 'true' : 'false') : (string)$val;
+        if (\is_scalar($val)) {
+            return \is_bool($val) ? ($val ? 'true' : 'false') : (string)$val;
         }
-        if (is_array($val)) {
-            return '[' . ($implodeArr ? implode(',', array_map([__CLASS__, 'valToMsgString'], $val, [false])) : '..') . ']';
+        if (\is_array($val)) {
+            //array_map pads [false] with nulls (falsy, so nested arrays are '..'), but it would also turn [] into [null]
+            return '[' . ($implodeArr ? (empty($val) ? '' : \implode(',', \array_map([__CLASS__, 'valToMsgString'], $val, [false]))) : '..') . ']';
         }
-        if (is_object($val) && method_exists($val, '__toString')) {
+        if (\is_object($val) && \method_exists($val, '__toString')) {
             return (string)$val;
         }
-        return '(' . gettype($val) . (is_object($val) ? (' ' . get_class($val)) : '') . ')';
+        return '(' . \gettype($val) . (\is_object($val) ? (' ' . \get_class($val)) : '') . ')';
     }
 
     /**
@@ -98,13 +100,13 @@ class MbnErr extends \Exception {
      */
     public function __construct($key, $values = null, $multi = false) {
         $valArr = [];
-        if (func_num_args() !== 1) {
-            if (!is_array($values) || $multi !== true) {
+        if (\func_num_args() !== 1) {
+            if (!\is_array($values) || $multi !== true) {
                 $values = ['v' => $values];
             }
             foreach ($values as $name => $val) {
                 $val = static::valToMsgString($val);
-                $valArr[$name] = ((strlen($val) > 20) ? (substr($val, 0, 18) . '..') : $val);
+                $valArr[$name] = ((\strlen($val) > 20) ? (\substr($val, 0, 18) . '..') : $val);
             }
         }
         $this->errorKey = 'mbn.' . $key;
@@ -112,16 +114,16 @@ class MbnErr extends \Exception {
 
         $msg = null;
         $translation = static::$errTranslation;
-        if (is_callable($translation)) {
+        if (\is_callable($translation)) {
             try {
                 $msg = $translation($this->errorKey, $valArr);
             } catch (\Exception $e) {
             } catch (\Throwable $e) {
             }
         }
-        if (!is_string($msg)) {
-            $keyArr = explode('.', $key);
-            $keyArrLength = count($keyArr);
+        if (!\is_string($msg)) {
+            $keyArr = \explode('.', $key);
+            $keyArrLength = \count($keyArr);
             $msg = 'Mbn';
             if ($keyArrLength > 1) {
                 $msg .= '.' . $keyArr[0];
@@ -129,7 +131,7 @@ class MbnErr extends \Exception {
             $subMessages = &static::$messages;
             foreach ($keyArr as $word) {
                 $nextSubMessages = &$subMessages[$word];
-                if (is_array($nextSubMessages) && isset($nextSubMessages['_'])) {
+                if (\is_array($nextSubMessages) && isset($nextSubMessages['_'])) {
                     $nextSubMessages = &$subMessages[$nextSubMessages['_']];
                 }
                 $subMessages = &$nextSubMessages;
@@ -137,7 +139,7 @@ class MbnErr extends \Exception {
             $msg .= ' error: ' . $subMessages;
         }
         foreach ($valArr as $name => &$val) {
-            $msg = str_replace('%' . $name . '%', $val, $msg);
+            $msg = \str_replace('%' . $name . '%', $val, $msg);
         }
         unset($val);
         parent::__construct($msg);
@@ -191,45 +193,45 @@ class Mbn implements \JsonSerializable {
         $MbnF = $MbnDF;
         $MbnL = $MbnDL;
         $MbnO = $MbnDO;
-        if (array_key_exists('MbnP', $opt)) {
+        if (\array_key_exists('MbnP', $opt)) {
             $MbnP = $opt['MbnP'];
-            if (!(is_int($MbnP) || is_float($MbnP)) || $MbnP < 0 || is_infinite($MbnP) || (float)(int)$MbnP !== (float)$MbnP) {
+            if (!(\is_int($MbnP) || \is_float($MbnP)) || $MbnP < 0 || \is_infinite($MbnP) || (float)(int)$MbnP !== (float)$MbnP) {
                 throw new MbnErr($fname . 'invalid_precision', $MbnP);
             }
         }
-        if (array_key_exists('MbnS', $opt)) {
+        if (\array_key_exists('MbnS', $opt)) {
             $MbnS = $opt['MbnS'];
             if ($MbnS !== '.' && $MbnS !== ',') {
                 throw new MbnErr($fname . 'invalid_separator', $MbnS);
             }
         }
-        if (array_key_exists('MbnT', $opt)) {
+        if (\array_key_exists('MbnT', $opt)) {
             $MbnT = $opt['MbnT'];
             if ($MbnT !== true && $MbnT !== false) {
                 throw new MbnErr($fname . 'invalid_truncation', $MbnT);
             }
         }
-        if (array_key_exists('MbnE', $opt)) {
+        if (\array_key_exists('MbnE', $opt)) {
             $MbnE = $opt['MbnE'];
             if ($MbnE !== true && $MbnE !== false && $MbnE !== null) {
                 throw new MbnErr($fname . 'invalid_evaluating', $MbnE);
             }
         }
-        if (array_key_exists('MbnF', $opt)) {
+        if (\array_key_exists('MbnF', $opt)) {
             $MbnF = $opt['MbnF'];
             if ($MbnF !== true && $MbnF !== false) {
                 throw new MbnErr($fname . 'invalid_formatting', $MbnF);
             }
         }
-        if (array_key_exists('MbnL', $opt)) {
+        if (\array_key_exists('MbnL', $opt)) {
             $MbnL = $opt['MbnL'];
-            if (!(is_int($MbnL) || is_float($MbnL)) || $MbnL <= 0 || is_infinite($MbnL) || (float)(int)$MbnL !== (float)$MbnL) {
+            if (!(\is_int($MbnL) || \is_float($MbnL)) || $MbnL <= 0 || \is_infinite($MbnL) || (float)(int)$MbnL !== (float)$MbnL) {
                 throw new MbnErr($fname . 'invalid_limit', $MbnL);
             }
         }
-        if (array_key_exists('MbnO', $opt)) {
+        if (\array_key_exists('MbnO', $opt)) {
             $MbnO = $opt['MbnO'];
-            if (!(is_int($MbnO) || is_float($MbnO)) || $MbnO <= 0 || is_infinite($MbnO) || (float)(int)$MbnO !== (float)$MbnO) {
+            if (!(\is_int($MbnO) || \is_float($MbnO)) || $MbnO <= 0 || \is_infinite($MbnO) || (float)(int)$MbnO !== (float)$MbnO) {
                 throw new MbnErr($fname . 'invalid_operations', $MbnO);
             }
         }
@@ -258,7 +260,7 @@ class Mbn implements \JsonSerializable {
      */
     private static function mbnCarry($a, $fd = 0) {
         $ad = &$a->d;
-        $adlm1 = count($ad) - 1;
+        $adlm1 = \count($ad) - 1;
         $i = $adlm1;
         static::oi(2 * $adlm1);
         while ($i >= 0) {
@@ -274,7 +276,7 @@ class Mbn implements \JsonSerializable {
                 if ($i !== 0) {
                     $ad[--$i] += $adic;
                 } else {
-                    array_unshift($ad, $adic);
+                    \array_unshift($ad, $adic);
                     $adlm1++;
                 }
             } else {
@@ -285,11 +287,11 @@ class Mbn implements \JsonSerializable {
         for ($i = 0; $adlm1 - $i > static::$MbnP && $ad[$i] === 0; $i++) {
         }
         if ($i !== 0) {
-            array_splice($ad, 0, $i);
+            \array_splice($ad, 0, $i);
             $adlm1 -= $i;
         }
         while ($adlm1 < static::$MbnP) {
-            array_unshift($ad, 0);
+            \array_unshift($ad, 0);
             $adlm1++;
         }
         if ($adlm1 === static::$MbnP) {
@@ -323,12 +325,12 @@ class Mbn implements \JsonSerializable {
      */
     private static function mbnRoundLast($a) {
         $ad = &$a->d;
-        $adl = count($ad);
+        $adl = \count($ad);
         if ($adl < 2) {
-            array_unshift($ad, 0);
+            \array_unshift($ad, 0);
             $adl++;
         }
-        if (array_pop($ad) >= 5) {
+        if (\array_pop($ad) >= 5) {
             $ad[$adl - 2]++;
         }
         static::mbnCarry($a);
@@ -342,33 +344,33 @@ class Mbn implements \JsonSerializable {
      */
     private static function fromString($a, $ns, $v = null) {
         $np = [];
-        preg_match('/^\\s*(=)?[\\s=]*([-+])?\\s*((?:[\\s\\S]*\\S)?)/', $ns, $np);
+        \preg_match('/^\\s*(=)?[\\s=]*([-+])?\\s*((?:[\\s\\S]*\\S)?)/', $ns, $np);
         $n = $np[3];
         if ($np[2] === '-') {
             $a->s = -1;
         }
-        $ln = strpos($n, '.');
+        $ln = \strpos($n, '.');
         if ($ln === false) {
-            $ln = strpos($n, ',');
+            $ln = \strpos($n, ',');
         }
-        $nl = strlen($n);
+        $nl = \strlen($n);
         $al = $nl;
         if ($ln === false) {
             $ln = $nl;
         } else {
             $al = $ln + 1;
         }
-        $l = max($al + static::$MbnP, $nl);
+        $l = \max($al + static::$MbnP, $nl);
         $cs = 0;
         static::oi($l);
         for ($i = 0; $i <= $l; $i++) {
-            $c = ($i < $nl) ? (ord($n[$i]) - 48) : 0;
+            $c = ($i < $nl) ? (\ord($n[$i]) - 48) : 0;
             if ($c >= 0 && $c <= 9) {
                 if ($i <= $al + static::$MbnP) {
                     $a->d[] = $c;
                 }
             } elseif (!(($i === $ln && $nl !== 1) || ($c === -16 && $i > $cs && ($i + 1) < $ln))) {
-                if ($v === true || is_array($v) || ($v !== false && (static::$MbnE === true || (static::$MbnE === null && $np[1] === '=')))) {
+                if ($v === true || \is_array($v) || ($v !== false && (static::$MbnE === true || (static::$MbnE === null && $np[1] === '=')))) {
                     static::mbnSet($a, static::mbnCalc($ns, $v, null));
                     return;
                 }
@@ -394,12 +396,12 @@ class Mbn implements \JsonSerializable {
         do {
             $c = -($ni % 10);
             $ni = ($ni + $c) / 10;
-            array_unshift($a->d, $c);
+            \array_unshift($a->d, $c);
         } while ($ni !== 0);
         for ($n = 0; $n < static::$MbnP; $n++) {
             $a->d[] = 0;
         }
-        static::oi(count($a->d));
+        static::oi(\count($a->d));
     }
 
     /**
@@ -408,8 +410,8 @@ class Mbn implements \JsonSerializable {
      * @throws MbnErr infinite value
      */
     private static function mbnFromNumber($a, $nn) {
-        if (!is_finite($nn)) {
-            if (is_nan($nn)) {
+        if (!\is_finite($nn)) {
+            if (\is_nan($nn)) {
                 throw new MbnErr('invalid_argument', $nn);
             }
             throw new MbnErr('limit_exceeded', static::$MbnL);
@@ -418,16 +420,16 @@ class Mbn implements \JsonSerializable {
             $nn = -$nn;
             $a->s = -1;
         }
-        $ni = floor($nn);
+        $ni = \floor($nn);
         $nf = $nn - $ni;
         do {
-            $c = round(fmod($ni, 10));
-            $ni = round(($ni - $c) / 10);
-            array_unshift($a->d, (int)$c);
+            $c = \round(\fmod($ni, 10));
+            $ni = \round(($ni - $c) / 10);
+            \array_unshift($a->d, (int)$c);
         } while ($ni > 0);
         for ($n = 0; $n <= static::$MbnP; $n++) {
             $nf *= 10;
-            $c = min((int)$nf, 9);
+            $c = \min((int)$nf, 9);
             $a->d[] = $c;
             $nf -= $c;
         }
@@ -443,45 +445,48 @@ class Mbn implements \JsonSerializable {
      * @return string
      */
     private static function mbnToString($a, $p, $s, $t = false, $f = false) {
+        //precision can be an integral float, array_slice needs int in strict mode
+        $mp = (int)static::$MbnP;
+        $p = (int)$p;
         $v = $a;
-        $li = count($a->d) - static::$MbnP;
-        if ($p < static::$MbnP) {
+        $li = \count($a->d) - $mp;
+        if ($p < $mp) {
             $b = static::mbnNew($a);
-            $bl = count($b->d);
-            if ($p < static::$MbnP - 1) {
-                $b->d = array_slice($b->d, 0, $bl - static::$MbnP + $p + 1);
+            $bl = \count($b->d);
+            if ($p < $mp - 1) {
+                $b->d = \array_slice($b->d, 0, $bl - $mp + $p + 1);
             }
             static::mbnRoundLast($b);
-            while (count($b->d) - $p > 1 && $b->d[0] === 0) {
-                array_shift($b->d);
+            while (\count($b->d) - $p > 1 && $b->d[0] === 0) {
+                \array_shift($b->d);
             }
-            $li = count($b->d) - $p;
+            $li = \count($b->d) - $p;
             $v = $b;
         }
-        $di = array_slice($v->d, 0, $li);
+        $di = \array_slice($v->d, 0, $li);
         if ($f) {
-            $dl = count($di);
+            $dl = \count($di);
             for ($i = 0; 3 * $i < $dl - 3; $i++) {
-                array_splice($di, -3 - 4 * $i, 0, ' ');
+                \array_splice($di, -3 - 4 * $i, 0, ' ');
             }
         }
-        $df = array_slice($v->d, $li);
-        if ($p > static::$MbnP && !$t) {
-            for ($i = 0; $i < $p - static::$MbnP; $i++) {
+        $df = \array_slice($v->d, $li);
+        if ($p > $mp && !$t) {
+            for ($i = 0; $i < $p - $mp; $i++) {
                 $df[] = 0;
             }
         }
         if ($t) {
-            for ($i = count($df) - 1; $i >= 0; $i--) {
+            for ($i = \count($df) - 1; $i >= 0; $i--) {
                 if ($df[$i] !== 0) {
                     break;
                 }
             }
-            $df = array_slice($df, 0, $i + 1);
+            $df = \array_slice($df, 0, $i + 1);
         }
-        $r = (($v->s < 0) ? '-' : '') . implode('', $di);
+        $r = (($v->s < 0) ? '-' : '') . \implode('', $di);
         if (!empty($df)) {
-            $r .= $s . implode('', $df);
+            $r .= $s . \implode('', $df);
         }
         return $r;
     }
@@ -505,7 +510,7 @@ class Mbn implements \JsonSerializable {
      * @return Mbn
      */
     private static function mbnM() {
-        $k = get_called_class();
+        $k = \get_called_class();
         if (!isset(self::$mbnM[$k])) {
             $oc = self::$oc;
             $m = new static();
@@ -533,7 +538,7 @@ class Mbn implements \JsonSerializable {
             $r->d = $n->d;
             $r->s = $n->s;
             static::oi(static::$MbnP);
-            static::oi(count($r->d));
+            static::oi(\count($r->d));
             return $r;
         }
         static::mbnInit($r, $n, $v);
@@ -549,17 +554,17 @@ class Mbn implements \JsonSerializable {
      */
     private static function mbnInit($a, $n, $v) {
         static::oi(static::$MbnP);
-        if (is_int($n)) {
+        if (\is_int($n)) {
             static::mbnFromInt($a, $n);
-        } elseif (is_float($n)) {
+        } elseif (\is_float($n)) {
             static::mbnFromNumber($a, $n);
-        } elseif (is_string($n) || (is_object($n) && method_exists($n, '__toString'))) {
+        } elseif (\is_string($n) || (\is_object($n) && \method_exists($n, '__toString'))) {
             if ($n instanceof static && $n::$MbnP === static::$MbnP) {
                 static::mbnSet($a, $n);
                 return;
             }
             static::fromString($a, (string)$n, $v);
-        } elseif (is_bool($n) || $n === null) {
+        } elseif (\is_bool($n) || $n === null) {
             static::mbnFromNumber($a, (int)$n);
         } else {
             throw new MbnErr('invalid_argument', $n);
@@ -593,7 +598,7 @@ class Mbn implements \JsonSerializable {
         } else {
             $a->d = $b->d;
             $a->s = $b->s;
-            static::oi(count($a->d));
+            static::oi(\count($a->d));
         }
         return $a;
     }
@@ -615,7 +620,7 @@ class Mbn implements \JsonSerializable {
      */
     public function format($opt = true) {
         self::$oc = 0;
-        if (!is_array($opt)) {
+        if (!\is_array($opt)) {
             $opt = ['MbnF' => $opt];
         }
         $opt = static::prepareOpt($opt, static::$MbnP, static::$MbnS, static::$MbnT, static::$MbnE, static::$MbnF, static::$MbnL, static::$MbnO, 'format.');
@@ -680,8 +685,8 @@ class Mbn implements \JsonSerializable {
             if ($a->s === 0) {
                 return 0;
             }
-            $bl = count($b->d);
-            $ld = count($a->d) - $bl;
+            $bl = \count($b->d);
+            $ld = \count($a->d) - $bl;
             if ($ld !== 0) {
                 return ($ld > 0) ? $a->s : -$a->s;
             }
@@ -724,7 +729,7 @@ class Mbn implements \JsonSerializable {
             if ($b->s === 0) {
                 static::mbnSet($r, $a);
             } else if ($b->s === $a->s) {
-                $ld = count($a->d) - count($b->d);
+                $ld = \count($a->d) - \count($b->d);
                 if ($ld < 0) {
                     $b = $a;
                     $ld = -$ld;
@@ -769,7 +774,7 @@ class Mbn implements \JsonSerializable {
         } else if ($b->s === 0) {
             static::mbnSet($r, $a);
         } else if ($b->s === $a->s) {
-            $ld = count($a->d) - count($b->d);
+            $ld = \count($a->d) - \count($b->d);
             $cmp = static::mbnCmp($a, $b) * $a->s;
             if ($cmp === 0) {
                 $r = static::mbnNew(0);
@@ -812,7 +817,7 @@ class Mbn implements \JsonSerializable {
         $r = static::mbnMulExact($a, $b);
         if (static::$MbnP >= 1) {
             if (static::$MbnP > 1) {
-                $r->d = array_slice($r->d, 0, 1 - static::$MbnP);
+                $r->d = \array_slice($r->d, 0, 1 - (int)static::$MbnP);
             }
             static::mbnRoundLast($r);
         }
@@ -834,8 +839,8 @@ class Mbn implements \JsonSerializable {
         //counted like a new object in JS
         static::oi(static::$MbnP);
         $bd = $b->d;
-        $rd = array_fill(0, count($a->d) + count($bd) - 1, 0);
-        static::oi(count($a->d) * count($bd));
+        $rd = \array_fill(0, \count($a->d) + \count($bd) - 1, 0);
+        static::oi(\count($a->d) * \count($bd));
         foreach ($a->d as $i => $tdi) {
             if ($tdi !== 0) {
                 foreach ($bd as $j => $bdi) {
@@ -877,10 +882,10 @@ class Mbn implements \JsonSerializable {
         $p = 0;
         $ra = [0];
         while ($y[0] === 0) {
-            array_shift($y);
+            \array_shift($y);
         }
         //last non-zero digit of divisor; zeros after it, also those added below, don't change subtraction
-        $yz = count($y) - 1;
+        $yz = \count($y) - 1;
         while ($y[$yz] === 0) {
             $yz--;
         }
@@ -888,16 +893,16 @@ class Mbn implements \JsonSerializable {
         for ($xo = 0; $x[$xo] === 0; $xo++) {
         }
         $mp = static::$MbnP + 1;
-        while (count($y) < count($x) - $xo) {
+        while (\count($y) < \count($x) - $xo) {
             $y[] = 0;
             $mp++;
         }
         do {
-            while ($x[count($x) - 1] + $y[($yl = count($y)) - 1] === 0) {
-                array_pop($x);
-                array_pop($y);
+            while ($x[\count($x) - 1] + $y[($yl = \count($y)) - 1] === 0) {
+                \array_pop($x);
+                \array_pop($y);
             }
-            $xl = count($x) - $xo;
+            $xl = \count($x) - $xo;
             $xge = $xl >= $yl;
             if ($xl === $yl) {
                 for ($i = 0; $i < $xl; $i++) {
@@ -929,11 +934,11 @@ class Mbn implements \JsonSerializable {
             while (isset($x[$xo]) && $x[$xo] === 0) {
                 $xo++;
             }
-        } while (count($x) !== $xo && $p <= $mp);
+        } while (\count($x) !== $xo && $p <= $mp);
         while ($p <= $mp) {
             $ra[++$p] = 0;
         }
-        array_pop($ra);
+        \array_pop($ra);
         $r = static::mbnNew($b);
         $r->s *= $a->s;
         $r->d = $ra;
@@ -969,19 +974,23 @@ class Mbn implements \JsonSerializable {
      * @param array|mixed $ar Ratios array or number of parts, default 2
      * @return Mbn[]
      * @throws MbnErr negative ratio, non-positive or not integer number of parts
+     * @throws MbnErr number of parts exceeded MbnL
      * @throws MbnErr invalid argument format
      */
     public function split($ar = 2) {
         self::$oc = 0;
         $arr = [];
-        if (!is_array($ar)) {
+        if (!\is_array($ar)) {
             $mbn1 = static::mbnNew(1);
             $asum = static::mbnNew($ar);
             if (!static::mbnIsInt($asum)) {
                 throw new MbnErr('split.invalid_part_count', $ar);
             }
-            //float like in JS, (int) would wrap huge counts
+            //float like in JS, (int) would wrap huge counts before the limit check
             $n = (float)static::mbnToString($asum, static::$MbnP, '.');
+            if ($n > static::$MbnL) {
+                throw new MbnErr('split.limit_exceeded', static::$MbnL);
+            }
             static::oi($n);
             for ($i = 0; $i < $n; $i++) {
                 $arr[] = [$i, $mbn1];
@@ -990,19 +999,19 @@ class Mbn implements \JsonSerializable {
         } else {
             $mulp = static::mbnPow(static::mbnNew(10), static::$MbnP);
             $asum = static::mbnNew(0);
-            $n = count($ar);
+            $n = \count($ar);
             $sgns = [false, false, false];
             foreach ($ar as $k => &$v) {
                 $ai = static::mbnMul(static::mbnNew($v), $mulp);
                 $sgns[$ai->s + 1] = true;
                 $asum = static::mbnAdd($asum, $ai);
-                $arr[$k] = [$k, $ai, count($arr)];
+                $arr[$k] = [$k, $ai, \count($arr)];
             }
             unset($v);
             $brr = $arr;
             if ($sgns[0] && $sgns[2]) {
                 //ties keep input order, usort is not stable before PHP 8
-                usort($arr, function ($a, $b) use ($asum) {
+                \usort($arr, function ($a, $b) use ($asum) {
                     return ($asum->s * static::mbnCmp($a[1], $b[1])) ?: ($a[2] - $b[2]);
                 });
             }
@@ -1040,7 +1049,7 @@ class Mbn implements \JsonSerializable {
 
     private static function mbnIsInt($a) {
         static::oi(static::$MbnP);
-        $ct = count($a->d);
+        $ct = \count($a->d);
         for ($l = $ct - static::$MbnP; $l < $ct; $l++) {
             if ($a->d[$l] !== 0) {
                 return false;
@@ -1063,7 +1072,7 @@ class Mbn implements \JsonSerializable {
         $r = static::mbnNew($a);
         if (static::$MbnP !== 0) {
             $ds = 0;
-            $ct = count($r->d);
+            $ct = \count($r->d);
             for ($l = $ct - static::$MbnP; $l < $ct; $l++) {
                 $ds += $r->d[$l];
                 $r->d[$l] = 0;
@@ -1089,7 +1098,7 @@ class Mbn implements \JsonSerializable {
     private static function mbnRound($a) {
         $r = static::mbnNew($a);
         if (static::$MbnP !== 0) {
-            $ct = count($r->d);
+            $ct = \count($r->d);
             $l = $ct - static::$MbnP;
             $r->d[$l - 1] += ($r->d[$l] >= 5) ? 1 : 0;
             while ($l < $ct) {
@@ -1237,48 +1246,48 @@ class Mbn implements \JsonSerializable {
         if ($t->s === -1) {
             throw new MbnErr('sqrt.negative_value', $a);
         }
-        $r = $t;
-        if ($t->s === 1) {
-            //start from 10^ceil(e/2) >= sqrt(t), where 10^(e-1) <= t < 10^e, also for t < 1
-            for ($f = 0; $t->d[$f] === 0; $f++) {
-            }
-            $e = count($t->d) - static::$MbnP - $f;
-            $c = ($e >= 0) ? (($e + 1) >> 1) : -((-$e) >> 1);
-            $r = static::mbnNew(1);
-            if ($c >= 0) {
-                for ($i = $c; $i > 0; $i--) {
-                    $r->d[] = 0;
-                }
-            } else {
-                $r->d[0] = 0;
-                $r->d[-$c] = 1;
-            }
-            $mbn5 = static::mbnNew(5);
-            //in units of the last digit a step is r' = round((r + round(t / r)) / 2); it is never below
-            //floor(sqrt(t)), and from r >= sqrt(t) it never increases, so r strictly decreases to a fixed point,
-            //floor(sqrt(t)) or one more; a start below sqrt(t) would need one step before this loop
-            do {
-                $lastR = $r;
-                //division by 2 as multiplication by 5 and removing the last digit, which is cheaper
-                $r = static::mbnMul($mbn5, static::mbnAdd($r, static::mbnDiv($t, $r)));
-                static::mbnRoundLast($r);
-            } while (static::mbnCmp($lastR, $r) === 1);
-            //rounding the fixed point one unit above floor again would give a wrong last digit; floor with one more
-            //digit rounded half-up is exact, so go down to floor, comparing exact squares with 2 * MbnP fraction digits
-            $t2 = static::mbnNew($t);
-            for ($i = 0; $i < static::$MbnP; $i++) {
-                $t2->d[] = 0;
-            }
-            static::mbnCarry($t2, static::$MbnP);
-            $ulp = static::mbnNew(0);
-            $ulp->d[count($ulp->d) - 1] = 1;
-            $ulp->s = 1;
-            //square of the fixed point may have one integer digit more than t, e.g. 100^2 for t = 9900
-            while (static::mbnCmp(static::mbnMulExact($r, $r, 1), $t2) === 1) {
-                $r = static::mbnSub($r, $ulp);
-            }
-            static::mbnRoundLast($r);
+        if ($t->s === 0) {
+            return $t;
         }
+        //start from 10^ceil(e/2) >= sqrt(t), where 10^(e-1) <= t < 10^e, also for t < 1
+        for ($f = 0; $t->d[$f] === 0; $f++) {
+        }
+        $e = \count($t->d) - static::$MbnP - $f;
+        $c = ($e >= 0) ? (($e + 1) >> 1) : -((-$e) >> 1);
+        $r = static::mbnNew(1);
+        if ($c >= 0) {
+            for ($i = $c; $i > 0; $i--) {
+                $r->d[] = 0;
+            }
+        } else {
+            $r->d[0] = 0;
+            $r->d[-$c] = 1;
+        }
+        $mbn5 = static::mbnNew(5);
+        //in units of the last digit a step is r' = round((r + round(t / r)) / 2); it is never below
+        //floor(sqrt(t)), and from r >= sqrt(t) it never increases, so r strictly decreases to a fixed point,
+        //floor(sqrt(t)) or one more; a start below sqrt(t) would need one step before this loop
+        do {
+            $lastR = $r;
+            //division by 2 as multiplication by 5 and removing the last digit, which is cheaper
+            $r = static::mbnMul($mbn5, static::mbnAdd($r, static::mbnDiv($t, $r)));
+            static::mbnRoundLast($r);
+        } while (static::mbnCmp($lastR, $r) === 1);
+        //rounding the fixed point one unit above floor again would give a wrong last digit; floor with one more
+        //digit rounded half-up is exact, so go down to floor, comparing exact squares with 2 * MbnP fraction digits
+        $t2 = static::mbnNew($t);
+        for ($i = 0; $i < static::$MbnP; $i++) {
+            $t2->d[] = 0;
+        }
+        static::mbnCarry($t2, static::$MbnP);
+        $ulp = static::mbnNew(0);
+        $ulp->d[\count($ulp->d) - 1] = 1;
+        $ulp->s = 1;
+        //square of the fixed point may have one integer digit more than t, e.g. 100^2 for t = 9900
+        while (static::mbnCmp(static::mbnMulExact($r, $r, 1), $t2) === 1) {
+            $r = static::mbnSub($r, $ulp);
+        }
+        static::mbnRoundLast($r);
         return $r;
     }
 
@@ -1319,7 +1328,7 @@ class Mbn implements \JsonSerializable {
         $rx = static::mbnNew($a);
         if (static::mbnCmp(static::mbnAbs($rx), 1) === 0) {
             //(-1)^n and 1^n depend only on parity of n, which may be too big even for a float
-            return static::mbnNew(($rx->s === -1 && $n->d[count($n->d) - static::$MbnP - 1] % 2 === 1) ? -1 : 1);
+            return static::mbnNew(($rx->s === -1 && $n->d[\count($n->d) - static::$MbnP - 1] % 2 === 1) ? -1 : 1);
         }
         if ($rx->s === 0 && $ns === 1) {
             return $rx;
@@ -1347,12 +1356,12 @@ class Mbn implements \JsonSerializable {
             $dd++;
         }
         while (true) {
-            if (fmod($ni, 2) == 1) {
+            if (\fmod($ni, 2) === 1.0) {
                 $r = static::mbnMul($r, $rx);
                 $cdd += $dd;
             }
-            $ni = floor($ni / 2);
-            if ($ni == 0) {
+            $ni = \floor($ni / 2);
+            if ($ni === 0.0) {
                 break;
             }
             $rx = static::mbnMul($rx, $rx);
@@ -1361,7 +1370,7 @@ class Mbn implements \JsonSerializable {
         if ($ns === -1) {
             //r is exactly a^n * 10^cdd, so a^-n = 10^cdd / r is rounded only once;
             //for r with k integer digits the quotient has at least cdd - k + 1 of them
-            if ($cdd - count($r->d) + static::$MbnP > static::$MbnL) {
+            if ($cdd - \count($r->d) + static::$MbnP > static::$MbnL) {
                 throw new MbnErr('limit_exceeded', static::$MbnL);
             }
             static::oi($cdd);
@@ -1373,7 +1382,7 @@ class Mbn implements \JsonSerializable {
         }
         if ($cdd >= 1) {
             if ($cdd > 1) {
-                $r->d = array_slice($r->d, 0, 1 - $cdd);
+                $r->d = \array_slice($r->d, 0, 1 - $cdd);
             }
             static::mbnRoundLast($r);
         }
@@ -1424,11 +1433,11 @@ class Mbn implements \JsonSerializable {
     public static function reduce($fn, $arr, $b = null) {
         self::$oc = 0;
         $inv = false;
-        if (!is_string($fn) || !isset(static::$fnReduce[$fn])) {
+        if (!\is_string($fn) || !isset(static::$fnReduce[$fn])) {
             throw new MbnErr('reduce.invalid_function', $fn);
         }
-        if (!is_array($arr)) {
-            if (!is_array($b)) {
+        if (!\is_array($arr)) {
+            if (!\is_array($b)) {
                 throw new MbnErr('reduce.no_array', $arr);
             }
             $inv = $b;
@@ -1436,8 +1445,8 @@ class Mbn implements \JsonSerializable {
             $arr = $inv;
         }
         $mode = static::$fnReduce[$fn];
-        $fn = 'mbn' . ucfirst($fn);
-        $bmode = (func_num_args() === 3) ? (is_array($b) ? 2 : 1) : 0;
+        $fn = 'mbn' . \ucfirst($fn);
+        $bmode = (\func_num_args() === 3) ? (\is_array($b) ? 2 : 1) : 0;
         if ($mode !== 2 && $bmode !== 0) {
             throw new MbnErr('reduce.invalid_argument_count');
         }
@@ -1455,11 +1464,11 @@ class Mbn implements \JsonSerializable {
             unset($v);
         } else {
             $r = [];
-            if ($bmode === 2 && array_keys($arr) !== array_keys($b)) {
-                if (count($arr) !== count($b)) {
-                    throw new MbnErr('reduce.different_lengths', ['v' => count($arr), 'w' => count($b)], true);
+            if ($bmode === 2 && \array_keys($arr) !== \array_keys($b)) {
+                if (\count($arr) !== \count($b)) {
+                    throw new MbnErr('reduce.different_lengths', ['v' => \count($arr), 'w' => \count($b)], true);
                 }
-                throw new MbnErr('reduce.different_keys', ['v' => implode(',', array_keys($arr)), 'w' => implode(',', array_keys($b))], true);
+                throw new MbnErr('reduce.different_keys', ['v' => \implode(',', \array_keys($arr)), 'w' => \implode(',', \array_keys($b))], true);
             }
             $bv = ($bmode === 1) ? (static::mbnNew($b)) : null;
             foreach ($arr as $k => &$v) {
@@ -1496,12 +1505,12 @@ class Mbn implements \JsonSerializable {
 
     private static function mbnDef($n, $v = null) {
         $check = ($n === null);
-        if (preg_match('/^[A-Za-z_]\\w*$/D', $check ? $v : $n) !== 1) {
+        if (!\is_string($check ? $v : $n) || \preg_match('/^[A-Za-z_]\\w*$/D', $check ? $v : $n) !== 1) {
             throw new MbnErr('def.invalid_name', $check ? $v : $n);
         }
         $res = static::mbnNew();
         $mc = &static::$MbnConst;
-        $mx = get_class($res);
+        $mx = \get_class($res);
         if ($check) {
             return (isset($mc[$mx][$v]) || isset($mc[''][$v]));
         }
@@ -1568,7 +1577,7 @@ class Mbn implements \JsonSerializable {
      */
     public static function calc($exp, $vars = null) {
         self::$oc = 0;
-        return static::mbnNew($exp, is_array($vars) ? $vars : true);
+        return static::mbnNew($exp, \is_array($vars) ? $vars : true);
     }
 
     /**
@@ -1580,7 +1589,7 @@ class Mbn implements \JsonSerializable {
     public static function check($exp, $omitOptional = false) {
         self::$oc = 0;
         try {
-            return array_keys(static::mbnCalc($exp, false, $omitOptional === true));
+            return \array_keys(static::mbnCalc($exp, false, $omitOptional === true));
         } catch (MbnErr $e) {
             return false;
         }
@@ -1599,19 +1608,19 @@ class Mbn implements \JsonSerializable {
     private static function mbnCalc($exp, $vars, $checkOmitOptional) {
         $expr = (string)$exp;
         $varsUsed = [];
-        if (!is_array($vars)) {
+        if (!\is_array($vars)) {
             $vars = [];
         }
         $results = ['r0' => static::mbnNew()];
-        while (preg_match('/{+/', $expr, $mtch) === 1) {
+        while (\preg_match('/{+/', $expr, $mtch) === 1) {
             $mtch = $mtch[0];
-            $comStart = strpos($expr, $mtch);
-            $comEnd = strpos($expr, str_replace('{', '}', $mtch), $comStart);
-            $expr = substr($expr, 0, $comStart) . (($comEnd === false)
-                  ? '' : ("\t" . substr($expr, $comEnd + strlen($mtch))));
+            $comStart = \strpos($expr, $mtch);
+            $comEnd = \strpos($expr, \str_replace('{', '}', $mtch), $comStart);
+            $expr = \substr($expr, 0, $comStart) . (($comEnd === false)
+                  ? '' : ("\t" . \substr($expr, $comEnd + \strlen($mtch))));
         }
-        foreach (explode(';', $expr) as $i => $expr) {
-            $expr = preg_replace('/^[\\s=]+/', '', $expr);
+        foreach (\explode(';', $expr) as $i => $expr) {
+            $expr = \preg_replace('/^[\\s=]+/', '', $expr);
             $results['r' . ($i + 1)] = $results['r0'] = (($expr === "") ? $results['r0']
                : static::mbnCalcSingle($expr, $vars, $results, $varsUsed, $checkOmitOptional));
             for ($j = 0; $j <= $i; $j++) {
@@ -1639,17 +1648,17 @@ class Mbn implements \JsonSerializable {
 
         while ($expr !== '') {
             $mtch = [];
-            static::oi(count(static::$states[$state]));
+            static::oi(\count(static::$states[$state]));
             foreach (static::$states[$state] as $t) {
-                if (preg_match(static::$rxs[$t]['rx'], $expr, $mtch)) {
+                if (\preg_match(static::$rxs[$t]['rx'], $expr, $mtch)) {
                     break;
                 }
             }
-            if (count($mtch)) {
+            if (\count($mtch)) {
                 $tok = $mtch[1];
-                $expr = substr($expr, strlen($mtch[0]));
+                $expr = \substr($expr, \strlen($mtch[0]));
                 $expr = ($expr === false) ? '' : $expr;
-            } elseif ($state === 'endBop' && !preg_match(static::$rxs['num']['rx'], $expr)) {
+            } elseif ($state === 'endBop' && !\preg_match(static::$rxs['num']['rx'], $expr)) {
                 $tok = '*';
                 $t = 'bop';
             } else {
@@ -1663,17 +1672,17 @@ class Mbn implements \JsonSerializable {
                     $t = 'vr';
                     if (isset(static::$fnEval[$tok]) && static::$fnEval[$tok] !== false) {
                         $t = 'fn';
-                        $rpno [] = array_merge(static::$ops['fn'], [$tok]);
+                        $rpno [] = \array_merge(static::$ops['fn'], [$tok]);
                     } elseif ($checkOmitOptional !== null) {
-                        if (empty($varsUsed[$tok]) && (!$checkOmitOptional || (!array_key_exists($tok, $results) && !static::mbnDef(null, $tok)))) {
+                        if (empty($varsUsed[$tok]) && (!$checkOmitOptional || (!\array_key_exists($tok, $results) && !static::mbnDef(null, $tok)))) {
                             $varsUsed[$tok] = true;
                         }
-                    } elseif (array_key_exists($tok, $vars)) {
+                    } elseif (\array_key_exists($tok, $vars)) {
                         if (!isset($varsUsed[$tok])) {
                             $varsUsed[$tok] = static::mbnNew($vars[$tok]);
                         }
                         $rpns [] = static::mbnNew($varsUsed[$tok]);
-                    } elseif (array_key_exists($tok, $results)) {
+                    } elseif (\array_key_exists($tok, $results)) {
                         $rpns [] = static::mbnNew($results[$tok]);
                     } elseif (static::mbnDef(null, $tok)) {
                         $rpns [] = static::mbnDef($tok);
@@ -1684,7 +1693,7 @@ class Mbn implements \JsonSerializable {
                 case 'fs':
                 case 'bop':
                     $op = static::$ops[$tok];
-                    while (($rolp = array_pop($rpno)) !== null) {
+                    while (($rolp = \array_pop($rpno)) !== null) {
                         if ($rolp === '(' || ($rolp[0] <= $op[0] - ($op[1] ? 1 : 0))) {
                             $rpno[] = $rolp;
                             break;
@@ -1702,7 +1711,7 @@ class Mbn implements \JsonSerializable {
                     $rpno [] = $tok;
                     break;
                 case 'pc':
-                    while (($rolp = array_pop($rpno)) !== '(') {
+                    while (($rolp = \array_pop($rpno)) !== '(') {
                         if ($rolp === null) {
                             throw new MbnErr('calc.unexpected', ')');
                         }
@@ -1713,7 +1722,7 @@ class Mbn implements \JsonSerializable {
             }
             $state = static::$rxs[$t]['next'];
         }
-        while (($rolp = array_pop($rpno)) !== null) {
+        while (($rolp = \array_pop($rpno)) !== null) {
             if ($rolp === '(') {
                 throw new MbnErr('calc.unexpected', '(');
             }
@@ -1732,21 +1741,21 @@ class Mbn implements \JsonSerializable {
             if ($tn instanceof static && $tn::$MbnP === static::$MbnP) {
                 $rpn[] = &$tn;
             } elseif (isset(static::$fnEval[$tn])) {
-                if (is_string(static::$fnEval[$tn])) {
+                if (\is_string(static::$fnEval[$tn])) {
                     $tn = static::$fnEval[$tn];
-                    if (strpos($tn, '_') !== false) {
-                        $tn = explode('_', $tn);
-                        $fn = 'mbn' . ucfirst($tn[0]);
-                        $rpn[count($rpn) - 1] = static::$fn($rpn[count($rpn) - 1], $tn[1]);
+                    if (\strpos($tn, '_') !== false) {
+                        $tn = \explode('_', $tn);
+                        $fn = 'mbn' . \ucfirst($tn[0]);
+                        $rpn[\count($rpn) - 1] = static::$fn($rpn[\count($rpn) - 1], $tn[1]);
                         continue;
                     }
                 }
-                $fn = 'mbn' . ucfirst($tn);
-                $rpn[count($rpn) - 1] = static::$fn($rpn[count($rpn) - 1]);
+                $fn = 'mbn' . \ucfirst($tn);
+                $rpn[\count($rpn) - 1] = static::$fn($rpn[\count($rpn) - 1]);
             } else {
-                $fn = 'mbn' . ucfirst($tn);
-                $rb = array_pop($rpn);
-                $rpn[count($rpn) - 1] = static::$fn($rpn[count($rpn) - 1], $rb);
+                $fn = 'mbn' . \ucfirst($tn);
+                $rb = \array_pop($rpn);
+                $rpn[\count($rpn) - 1] = static::$fn($rpn[\count($rpn) - 1], $rb);
             }
         }
         return $rpn[0];

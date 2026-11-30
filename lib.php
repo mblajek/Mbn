@@ -475,6 +475,7 @@ $hashChanged = ($hashCurrent !== FileHelper::getCachedHash());
             <br>MbnL can avoid high memory usage
             <br>hint: some operations, like power, may exceed the limit even when the final result doesn't, because of
             storing exact partial results
+            <br>MbnL is also the maximal number of parts in split, when it is given as a number
             <ul>
                 <li>Default: 1000 (1k)</li>
             </ul>
@@ -913,6 +914,12 @@ $hashChanged = ($hashCurrent !== FileHelper::getCachedHash());
                             class="monoInline">a.split([])</span></li>
             </ul>
         </li>
+        <li><span class="monoInline">mbn.split.limit_exceeded</span> - number of parts given as a number exceeds MbnL
+            <ul>
+                <li>errorValues.v is MbnL</li>
+                <li><span class="monoInline">a.split(1001)</span></li>
+            </ul>
+        </li>
         <li><span class="monoInline">mbn.split.zero_part_sum</span> - sum of parts is zero, value cannot be split
             <ul>
                 <li>errorValues is empty</li>
@@ -1051,6 +1058,7 @@ $hashChanged = ($hashCurrent !== FileHelper::getCachedHash());
                     <span class="monoInline">(new Mbn(4)).split(3)</span> gives array <span class="monoInline">[1.33, 1.34, 1.33]</span>
                     (or similar)
                 </li>
+                <li>number of parts can't exceed MbnL</li>
             </ul>
         </li>
         <li>splitting into given proportions
