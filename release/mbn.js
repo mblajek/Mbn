@@ -276,11 +276,12 @@ var Mbn = (function () {
         while (mbn0d.length <= MbnP) {
             mbn0d.push(0);
         }
-        var oc = 0;
+        //operation counter, and operations limit of evaluated expression, there is no limit outside expressions
+        var oc = 0, ol = Infinity;
         var oi = function (n) {
             //step overhead (calls, new objects, loop iteration) costs about as much as 8 digit operations
             oc += (n || 0) + 8;
-            if (oc > MbnO) {
+            if (oc > ol) {
                 throwMbnErr('operations_limit', MbnO);
             }
         }
@@ -324,13 +325,14 @@ var Mbn = (function () {
                 ad.unshift(0);
                 adlm1++;
             }
+            //integer part has adlm1 - MbnP + 1 digits, at most MbnL (plus fd) are allowed
             if (adlm1 === MbnP) {
                 i = 0;
                 while (i <= adlm1 && ad[i] === 0) {
                     i++;
                 }
                 a._s *= (i <= adlm1) ? 1 : 0;
-            } else if (adlm1 - MbnP - (fd || 0) > MbnL) {
+            } else if (adlm1 - MbnP - (fd || 0) >= MbnL) {
                 throwMbnErr("limit_exceeded", MbnL);
             }
 
@@ -374,7 +376,6 @@ var Mbn = (function () {
             if (!ioMbn(this)) {
                 return new Mbn(n, v);
             }
-            oc = 0;
             ppNewAny(n, this, v);
         };
         var ioMbn = function (a) {
@@ -415,10 +416,10 @@ var Mbn = (function () {
          * @param {Mbn=} a
          * @return {Mbn}*/
         var ppNewNumber = function (n, a) {
-            var mbn = ppNew0(a);
             if (Math.abs(n) < 1e9 && n === Math.round(n)) {
-                return ppNewInt(n, mbn);
+                return ppNewInt(n, a);
             }
+            var mbn = ppNew0(a);
             if (!isFinite(n)) {
                 if (isNaN(n)) {
                     throwMbnErr("invalid_argument", n);
@@ -453,7 +454,8 @@ var Mbn = (function () {
          * @return {Mbn}*/
         var ppNewMbn = function (n, a) {
             var s = n._s, d = n._d.slice();
-            var mbn = ppNew0(a);
+            //existing object is overwritten, not reset
+            var mbn = a || ppNew0();
             mbn._s = s;
             mbn._d = d;
             oi(mbn._d.length);
@@ -507,28 +509,27 @@ var Mbn = (function () {
          * @param {Object|boolean=} v
          * @return {Mbn}*/
         var ppNewObject = function (n, a, v) {
-            var mbn = a || ppNew0();
             if (ioMbn(n)) {
-                return ppNewMbn(n, mbn)
+                return ppNewMbn(n, a)
             } else if (n && (typeof n.toString !== "function" || n.toString === Array.prototype.toString
                 || n.toString === Object.prototype.toString)) {
                 throwMbnErr("invalid_argument", n);
             }
-            return ppNewString((n !== null) ? String(n) : "0", mbn, v);
+            return ppNewString((n !== null) ? String(n) : "0", a, v);
         };
+        //object is created or reset once, by the function that sets its value
         ppNewAny = function (n, a, v) {
-            var mbn = ppNew0(a);
             switch (typeof n) {
                 case "undefined":
                 case "boolean":
-                    return ppNewInt(Number(n || false), mbn);
+                    return ppNewInt(Number(n || false), a);
                 case "number":
-                    return ppNewNumber(n, mbn);
+                    return ppNewNumber(n, a);
                 case "bigint":
                 case "object":
-                    return ppNewObject(n, mbn, v);
+                    return ppNewObject(n, a, v);
                 case "string":
-                    return ppNewString(n, mbn, v)
+                    return ppNewString(n, a, v)
                 default:
                     throwMbnErr("invalid_argument", n);
             }
@@ -538,7 +539,6 @@ var Mbn = (function () {
          * @param {boolean=} nc
          * @return {*}*/
         var pfFun = function (fun, argv, nc) {
-            oc = 0;
             var argvMbn = [argv[0]];
             for (var i = 1; i < argv.length; i++) {
                 var arg = argv[i];
@@ -1011,6 +1011,8 @@ var Mbn = (function () {
             n._s *= n._s;
             var rx = ppNewMbn(a);
             var i;
+            //local, as in PHP, it becomes the result
+            var mbn1 = ppNewInt(1);
             if (pfCmp(pfAbs(rx), mbn1, mbn0) === 0) {
                 //(-1)^n and 1^n depend only on parity of n, which may be too big even for a number
                 return ppNewInt((rx._s === -1 && n._d[n._d.length - MbnP - 1] % 2 === 1) ? -1 : 1);
@@ -1032,7 +1034,7 @@ var Mbn = (function () {
             }
             var dd = 0;
             var cdd = 0;
-            var r = ppNewMbn(mbn1);
+            var r = mbn1;
             while (!pfIsInt(rx)) {
                 rx._d.push(0);
                 ppCarry(rx);
@@ -1052,8 +1054,8 @@ var Mbn = (function () {
             }
             if (ns === -1) {
                 //r is exactly a^n * 10^cdd, so a^-n = 10^cdd / r is rounded only once;
-                //for r with k integer digits the quotient has at least cdd - k + 1 of them
-                if (cdd - r._d.length + MbnP > MbnL) {
+                //for r with k integer digits the quotient has at least cdd - k + 1 of them, at most MbnL are allowed
+                if (cdd - r._d.length + MbnP >= MbnL) {
                     throwMbnErr("limit_exceeded", MbnL);
                 }
                 oi(cdd);
@@ -1077,6 +1079,8 @@ var Mbn = (function () {
             if (!pfIsInt(a) || a._s === -1) {
                 throwMbnErr("fact.invalid_value", a);
             }
+            //local, as in PHP, where shared objects are not used
+            var mbn1 = ppNewInt(1);
             var n = pfSub(a, mbn1), r = pfMax(a, mbn1);
             while (n._s === 1) {
                 r = pfMul(r, n);
@@ -1254,7 +1258,7 @@ var Mbn = (function () {
             }
             return r;
         }
-        /**Evaluate expression with comments and parts
+        /**Evaluate expression with comments and parts, with operations limit
          * @param {string} exp Expression
          * @param {Object|boolean|undefined} vars Object with vars for evaluation
          * @param {boolean|null} checkOmitOptional Omit vars available as constans or results
@@ -1262,11 +1266,31 @@ var Mbn = (function () {
          * @throws {MbnErr} syntax error, operation error
          */
         var ppCalcFull = function (exp, vars, checkOmitOptional) {
+            //MbnO limits only expressions, an expression in vars shares the limit of the outer one
+            if (ol !== Infinity) {
+                return ppCalcParts(exp, vars, checkOmitOptional);
+            }
+            oc = 0;
+            ol = MbnO;
+            try {
+                return ppCalcParts(exp, vars, checkOmitOptional);
+            } finally {
+                ol = Infinity;
+            }
+        };
+        /**Evaluate expression with comments and parts
+         * @param {string} exp Expression
+         * @param {Object|boolean|undefined} vars Object with vars for evaluation
+         * @param {boolean|null} checkOmitOptional Omit vars available as constans or results
+         * @return {Mbn|Object}
+         * @throws {MbnErr} syntax error, operation error
+         */
+        var ppCalcParts = function (exp, vars, checkOmitOptional) {
             var expr = String(exp), varsUsed = {size: 0, vars: {}}
             if (!ioObj(vars)) {
                 vars = {};
             }
-            var mtch, comStart, comEnd, i, j, results = {r0: ppNew0()};
+            var mtch, comStart, comEnd, i, j, results = {r0: ppNewInt(0)};
             while (mtch = expr.match(/{+/)) {
                 mtch = mtch[0];
                 comStart = expr.indexOf(mtch);

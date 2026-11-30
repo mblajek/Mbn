@@ -21,6 +21,8 @@ class Mbn implements \JsonSerializable {
     private $s = 1;
     //operation counter, common for all classes
     private static $oc = 0;
+    //operations limit of evaluated expression, there is no limit outside expressions
+    private static $ol = \INF;
     //empty objects, source for clone, by class name
     private static $mbnM = [];
 
@@ -93,14 +95,14 @@ class Mbn implements \JsonSerializable {
 
 
     /**
-     * Private function, counts operations, throws exception when limit is exceeded
+     * Private function, counts operations, throws exception when limit of evaluated expression is exceeded
      * @param int $n number of operations on digits, fixed cost of the counted step itself is added
      * @throws MbnErr exceeded MbnO operations limit
      */
     private static function oi($n = 0) {
         //step overhead (calls, new objects, loop iteration) costs about as much as 8 digit operations
         self::$oc += $n + 8;
-        if (self::$oc > static::$MbnO) {
+        if (self::$oc > self::$ol) {
             throw new MbnErr('operations_limit', static::$MbnO);
         }
     }
@@ -147,11 +149,12 @@ class Mbn implements \JsonSerializable {
             \array_unshift($ad, 0);
             $adlm1++;
         }
+        //integer part has adlm1 - MbnP + 1 digits, at most MbnL (plus fd) are allowed
         if ($adlm1 === static::$MbnP) {
             for ($i = 0; $i <= $adlm1 && $ad[$i] === 0; $i++) {
             }
             $a->s *= ($i <= $adlm1) ? 1 : 0;
-        } elseif ($adlm1 - static::$MbnP - $fd > static::$MbnL) {
+        } elseif ($adlm1 - static::$MbnP - $fd >= static::$MbnL) {
             throw new MbnErr('limit_exceeded', static::$MbnL);
         }
 
@@ -354,7 +357,6 @@ class Mbn implements \JsonSerializable {
      * @throws MbnErr exceeded MbnO operations limit
      */
     public function __construct($n = 0, $v = null) {
-        self::$oc = 0;
         static::mbnInit($this, $n, $v);
     }
 
@@ -365,9 +367,13 @@ class Mbn implements \JsonSerializable {
     private static function mbnM() {
         $k = \get_called_class();
         if (!isset(self::$mbnM[$k])) {
+            //first use of a class inside an expression is not counted
             $oc = self::$oc;
+            $ol = self::$ol;
+            self::$ol = \INF;
             $m = new static();
             self::$oc = $oc;
+            self::$ol = $ol;
             $m->d = [];
             $m->s = 1;
             self::$mbnM[$k] = $m;
@@ -376,8 +382,7 @@ class Mbn implements \JsonSerializable {
     }
 
     /**
-     * Private function, creates object without calling public constructor,
-     * so operation counter is not reset
+     * Private function, creates object without calling public constructor
      * @param mixed $n Value, default 0
      * @param array|boolean $v Array with vars for evaluation, default null
      * @return Mbn
@@ -441,7 +446,6 @@ class Mbn implements \JsonSerializable {
      * @throws MbnErr invalid argument format
      */
     public function set($b) {
-        self::$oc = 0;
         return static::mbnSet($this, $b);
     }
 
@@ -461,7 +465,6 @@ class Mbn implements \JsonSerializable {
      * @return string
      */
     public function toString() {
-        self::$oc = 0;
         return static::mbnToString($this, static::$MbnP, static::$MbnS, static::$MbnT, static::$MbnF);
     }
 
@@ -472,7 +475,6 @@ class Mbn implements \JsonSerializable {
      * @throws MbnErr invalid options
      */
     public function format($opt = true) {
-        self::$oc = 0;
         if (!\is_array($opt)) {
             $opt = ['MbnF' => $opt];
         }
@@ -502,7 +504,6 @@ class Mbn implements \JsonSerializable {
      * @return int|float
      */
     public function toNumber() {
-        self::$oc = 0;
         return static::mbnToNumber($this);
     }
 
@@ -520,7 +521,6 @@ class Mbn implements \JsonSerializable {
      * @throws MbnErr invalid argument format
      */
     public function cmp($b, $d = 0) {
-        self::$oc = 0;
         return static::mbnCmp($this, $b, $d);
     }
 
@@ -569,7 +569,6 @@ class Mbn implements \JsonSerializable {
      * @throws MbnErr invalid argument format
      */
     public function add($b, $m = false) {
-        self::$oc = 0;
         return static::mbnSetReturn($this, static::mbnAdd($this, $b), $m);
     }
 
@@ -613,7 +612,6 @@ class Mbn implements \JsonSerializable {
      * @throws MbnErr invalid argument format
      */
     public function sub($b, $m = false) {
-        self::$oc = 0;
         return static::mbnSetReturn($this, static::mbnSub($this, $b), $m);
     }
 
@@ -662,7 +660,6 @@ class Mbn implements \JsonSerializable {
      * @throws MbnErr invalid argument format
      */
     public function mul($b, $m = false) {
-        self::$oc = 0;
         return static::mbnSetReturn($this, static::mbnMul($this, $b), $m);
     }
 
@@ -716,7 +713,6 @@ class Mbn implements \JsonSerializable {
      * @throws MbnErr invalid argument format
      */
     public function div($b, $m = false) {
-        self::$oc = 0;
         return static::mbnSetReturn($this, static::mbnDiv($this, $b), $m);
     }
 
@@ -808,7 +804,6 @@ class Mbn implements \JsonSerializable {
      * @throws MbnErr invalid argument format
      */
     public function mod($b, $m = false) {
-        self::$oc = 0;
         return static::mbnSetReturn($this, static::mbnMod($this, $b), $m);
     }
 
@@ -831,7 +826,6 @@ class Mbn implements \JsonSerializable {
      * @throws MbnErr invalid argument format
      */
     public function split($ar = 2) {
-        self::$oc = 0;
         $arr = [];
         if (!\is_array($ar)) {
             $mbn1 = static::mbnNew(1);
@@ -893,10 +887,8 @@ class Mbn implements \JsonSerializable {
     /**
      * Returns if the number is integer
      * @return boolean
-     * @throws MbnErr exceeded MbnO operations limit
      */
     public function isInt() {
-        self::$oc = 0;
         return static::mbnIsInt($this);
     }
 
@@ -917,7 +909,6 @@ class Mbn implements \JsonSerializable {
      * @return Mbn
      */
     public function floor($m = false) {
-        self::$oc = 0;
         return static::mbnSetReturn($this, static::mbnFloor($this), $m);
     }
 
@@ -944,7 +935,6 @@ class Mbn implements \JsonSerializable {
      * @return Mbn
      */
     public function round($m = false) {
-        self::$oc = 0;
         return static::mbnSetReturn($this, static::mbnRound($this), $m);
     }
 
@@ -968,7 +958,6 @@ class Mbn implements \JsonSerializable {
      * @return Mbn
      */
     public function abs($m = false) {
-        self::$oc = 0;
         return static::mbnSetReturn($this, static::mbnAbs($this), $m);
     }
 
@@ -984,7 +973,6 @@ class Mbn implements \JsonSerializable {
      * @return Mbn
      */
     public function inva($m = false) {
-        self::$oc = 0;
         return static::mbnSetReturn($this, static::mbnInva($this), $m);
     }
 
@@ -1001,7 +989,6 @@ class Mbn implements \JsonSerializable {
      * @throws MbnErr division by zero
      */
     public function invm($m = false) {
-        self::$oc = 0;
         return static::mbnSetReturn($this, static::mbnInvm($this), $m);
     }
 
@@ -1016,7 +1003,6 @@ class Mbn implements \JsonSerializable {
      * @return Mbn
      */
     public function ceil($m = false) {
-        self::$oc = 0;
         return static::mbnSetReturn($this, static::mbnCeil($this), $m);
     }
 
@@ -1030,7 +1016,6 @@ class Mbn implements \JsonSerializable {
      * @return Mbn
      */
     public function intp($m = false) {
-        self::$oc = 0;
         return static::mbnSetReturn($this, static::mbnIntp($this), $m);
     }
 
@@ -1047,7 +1032,6 @@ class Mbn implements \JsonSerializable {
      * @throws MbnErr invalid argument format
      */
     public function eq($b, $d = 0) {
-        self::$oc = 0;
         return static::mbnCmp($this, $b, $d) === 0;
     }
 
@@ -1059,7 +1043,6 @@ class Mbn implements \JsonSerializable {
      * @throws MbnErr invalid argument format
      */
     public function min($b, $m = false) {
-        self::$oc = 0;
         return static::mbnSetReturn($this, static::mbnMin($this, $b), $m);
     }
 
@@ -1075,7 +1058,6 @@ class Mbn implements \JsonSerializable {
      * @throws MbnErr invalid argument format
      */
     public function max($b, $m = false) {
-        self::$oc = 0;
         return static::mbnSetReturn($this, static::mbnMax($this, $b), $m);
     }
 
@@ -1090,7 +1072,6 @@ class Mbn implements \JsonSerializable {
      * @throws MbnErr square root of negative number
      */
     public function sqrt($m = false) {
-        self::$oc = 0;
         return static::mbnSetReturn($this, static::mbnSqrt($this), $m);
     }
 
@@ -1153,7 +1134,6 @@ class Mbn implements \JsonSerializable {
      * @return Mbn
      */
     public function sgn($m = false) {
-        self::$oc = 0;
         return static::mbnSetReturn($this, static::mbnSgn($this), $m);
     }
 
@@ -1170,7 +1150,6 @@ class Mbn implements \JsonSerializable {
      * @throws MbnErr invalid argument format
      */
     public function pow($b, $m = false) {
-        self::$oc = 0;
         return static::mbnSetReturn($this, static::mbnPow($this, $b), $m);
     }
 
@@ -1182,7 +1161,9 @@ class Mbn implements \JsonSerializable {
         $ns = $n->s;
         $n->s *= $n->s;
         $rx = static::mbnNew($a);
-        if (static::mbnCmp(static::mbnAbs($rx), 1) === 0) {
+        //local, as in JS, it becomes the result
+        $mbn1 = static::mbnNew(1);
+        if (static::mbnCmp(static::mbnAbs($rx), $mbn1) === 0) {
             //(-1)^n and 1^n depend only on parity of n, which may be too big even for a float
             return static::mbnNew(($rx->s === -1 && $n->d[\count($n->d) - static::$MbnP - 1] % 2 === 1) ? -1 : 1);
         }
@@ -1191,10 +1172,10 @@ class Mbn implements \JsonSerializable {
         }
         //float like in JS, (int) would wrap exponents above PHP_INT_MAX
         $ni = (float)static::mbnToString($n, static::$MbnP, '.');
-        if ($ns === -1 && static::mbnCmp(static::mbnAbs($rx), 1) === -1) {
+        if ($ns === -1 && static::mbnCmp(static::mbnAbs($rx), $mbn1) === -1) {
             //for |a| < 1 with exact 1/a (0.5, 0.25, 0.1) power of 1/a is exact and much cheaper than (a * 10^dd)^n
-            $inv = static::mbnDiv(static::mbnNew(1), $rx);
-            $one = static::mbnNew(1);
+            $inv = static::mbnDiv($mbn1, $rx);
+            $one = static::mbnNew($mbn1);
             for ($i = 0; $i < static::$MbnP; $i++) {
                 $one->d[] = 0;
             }
@@ -1205,7 +1186,7 @@ class Mbn implements \JsonSerializable {
         }
         $dd = 0;
         $cdd = 0;
-        $r = static::mbnNew(1);
+        $r = $mbn1;
         while (!static::mbnIsInt($rx)) {
             $rx->d[] = 0;
             static::mbnCarry($rx);
@@ -1225,8 +1206,8 @@ class Mbn implements \JsonSerializable {
         }
         if ($ns === -1) {
             //r is exactly a^n * 10^cdd, so a^-n = 10^cdd / r is rounded only once;
-            //for r with k integer digits the quotient has at least cdd - k + 1 of them
-            if ($cdd - \count($r->d) + static::$MbnP > static::$MbnL) {
+            //for r with k integer digits the quotient has at least cdd - k + 1 of them, at most MbnL are allowed
+            if ($cdd - \count($r->d) + static::$MbnP >= static::$MbnL) {
                 throw new MbnErr('limit_exceeded', static::$MbnL);
             }
             static::oi($cdd);
@@ -1252,19 +1233,20 @@ class Mbn implements \JsonSerializable {
      * @throws {MbnErr} value is not non-negative integer
      */
     public function fact($m = false) {
-        self::$oc = 0;
         return static::mbnSetReturn($this, static::mbnFact($this), $m);
     }
 
     private static function mbnFact($a) {
-        if (!static::mbnIsInt($a) || static::mbnCmp($a, 0) === -1) {
+        if (!static::mbnIsInt($a) || $a->s === -1) {
             throw new MbnErr('fact.invalid_value', $a);
         }
-        $n = static::mbnSub($a, 1);
-        $r = static::mbnMax($a, 1);
+        //not shared with other functions, nothing modifies it here
+        $mbn1 = static::mbnNew(1);
+        $n = static::mbnSub($a, $mbn1);
+        $r = static::mbnMax($a, $mbn1);
         while ($n->s === 1) {
             $r = static::mbnMul($r, $n);
-            $n = static::mbnSub($n, 1);
+            $n = static::mbnSub($n, $mbn1);
         }
         return $r;
     }
@@ -1287,7 +1269,6 @@ class Mbn implements \JsonSerializable {
      * @throws MbnErr invalid argument format
      */
     public static function reduce($fn, $arr, $b = null) {
-        self::$oc = 0;
         $inv = false;
         if (!\is_string($fn) || !isset(static::$fnReduce[$fn])) {
             throw new MbnErr('reduce.invalid_function', $fn);
@@ -1307,17 +1288,14 @@ class Mbn implements \JsonSerializable {
             throw new MbnErr('reduce.invalid_argument_count');
         }
         if ($mode === 2 && $bmode === 0) {
-            $r = static::mbnNew(0);
-            $fst = true;
-            foreach ($arr as $k => &$v) {
-                if ($fst) {
-                    static::mbnSet($r, $v);
-                    $fst = false;
-                } else {
-                    $r = static::$fn($r, $v);
-                }
+            $r = null;
+            foreach ($arr as &$v) {
+                $r = ($r === null) ? static::mbnNew($v) : static::$fn($r, $v);
             }
             unset($v);
+            if ($r === null) {
+                $r = static::mbnNew(0);
+            }
         } else {
             $r = [];
             if ($bmode === 2 && \array_keys($arr) !== \array_keys($b)) {
@@ -1355,7 +1333,6 @@ class Mbn implements \JsonSerializable {
      * @throws MbnErr invalid argument format
      */
     public static function def($n, $v = null) {
-        self::$oc = 0;
         return static::mbnDef($n, $v);
     }
 
@@ -1364,9 +1341,8 @@ class Mbn implements \JsonSerializable {
         if (!\is_string($check ? $v : $n) || \preg_match('/^[A-Za-z_]\\w*$/D', $check ? $v : $n) !== 1) {
             throw new MbnErr('def.invalid_name', $check ? $v : $n);
         }
-        $res = static::mbnNew();
         $mc = &static::$MbnConst;
-        $mx = \get_class($res);
+        $mx = \get_called_class();
         if ($check) {
             return (isset($mc[$mx][$v]) || isset($mc[''][$v]));
         }
@@ -1378,15 +1354,17 @@ class Mbn implements \JsonSerializable {
                 if (!isset($mc[''][$n])) {
                     throw new MbnErr('def.undefined', $n);
                 }
-                $mc[$mx][$n] = ($n === 'eps') ? static::mbnPow(static::mbnNew(10), -static::$MbnP) : (static::mbnNew($mc[''][$n]));
+                $mc[$mx][$n] = ($n === 'eps') ? static::mbnPow(static::mbnNew(10), static::mbnNew(-(int)static::$MbnP))
+                   : (static::mbnNew($mc[''][$n]));
             }
-            return static::mbnSet($res, $mc[$mx][$n]);
+            return static::mbnNew($mc[$mx][$n]);
         }
         if (isset($mc[$mx][$n]) || isset($mc[''][$n])) {
             throw new MbnErr('def.already_set', ['v' => $n, 'w' => static::mbnDef($n)], true);
         }
-        $mc[$mx][$n] = static::mbnAdd(static::mbnSet($res, $v), 0);
-        return $res;
+        //stored value and returned value are separate objects
+        $mc[$mx][$n] = static::mbnNew($v);
+        return static::mbnNew($mc[$mx][$n]);
     }
 
     protected static $fnEval = [
@@ -1432,7 +1410,6 @@ class Mbn implements \JsonSerializable {
      * @throws MbnErr invalid argument format
      */
     public static function calc($exp, $vars = null) {
-        self::$oc = 0;
         return static::mbnNew($exp, \is_array($vars) ? $vars : true);
     }
 
@@ -1443,7 +1420,6 @@ class Mbn implements \JsonSerializable {
      * @return array|boolean
      */
     public static function check($exp, $omitOptional = false) {
-        self::$oc = 0;
         try {
             return \array_keys(static::mbnCalc($exp, false, $omitOptional === true));
         } catch (MbnErr $e) {
@@ -1462,6 +1438,36 @@ class Mbn implements \JsonSerializable {
      * @throws MbnErr exceeded MbnO operations limit
      */
     private static function mbnCalc($exp, $vars, $checkOmitOptional) {
+        //MbnO limits only expressions, an expression in vars shares the limit of the outer one
+        if (self::$ol !== \INF) {
+            return static::mbnCalcParts($exp, $vars, $checkOmitOptional);
+        }
+        self::$oc = 0;
+        self::$ol = static::$MbnO;
+        try {
+            $r = static::mbnCalcParts($exp, $vars, $checkOmitOptional);
+        } catch (\Exception $e) {
+            self::$ol = \INF;
+            throw $e;
+        } catch (\Throwable $e) {
+            self::$ol = \INF;
+            throw $e;
+        }
+        self::$ol = \INF;
+        return $r;
+    }
+
+    /**
+     * Private function, evaluates expression, which may consist of parts separated with ";"
+     * @param string $exp Expression
+     * @param array|boolean|null $vars Array with vars for evaluation
+     * @param bool|null $checkOmitOptional Omit vars available as constans or results
+     * @return Mbn|string[]
+     * @throws MbnErr syntax error, operation error
+     * @throws MbnErr invalid argument format
+     * @throws MbnErr exceeded MbnO operations limit
+     */
+    private static function mbnCalcParts($exp, $vars, $checkOmitOptional) {
         $expr = (string)$exp;
         $varsUsed = [];
         if (!\is_array($vars)) {
@@ -1602,7 +1608,7 @@ class Mbn implements \JsonSerializable {
                     if (\strpos($tn, '_') !== false) {
                         $tn = \explode('_', $tn);
                         $fn = 'mbn' . \ucfirst($tn[0]);
-                        $rpn[\count($rpn) - 1] = static::$fn($rpn[\count($rpn) - 1], $tn[1]);
+                        $rpn[\count($rpn) - 1] = static::$fn($rpn[\count($rpn) - 1], (int)$tn[1]);
                         continue;
                     }
                 }

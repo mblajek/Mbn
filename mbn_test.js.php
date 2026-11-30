@@ -11,6 +11,7 @@ function displayResult(displayTestStatusOpt) {
     var Mbn20u = Mbn.extend({MbnP: 20, MbnS: ',', MbnT: true});
     var Mbn2nef = Mbn.extend({MbnE: false, MbnF: true});
     var Mbn4yec = Mbn.extend({MbnP: 4, MbnE: true, MbnS: ",", MbnL: 20});
+    var MbnO10k = Mbn.extend({MbnO: 10000});
     var wrapBigInt = function (x) {
         return ((typeof BigInt) === "undefined") ? String(x) : BigInt(x);
     }

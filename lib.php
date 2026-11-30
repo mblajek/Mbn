@@ -470,25 +470,30 @@ $hashChanged = ($hashCurrent !== FileHelper::getCachedHash());
             </ul>
         </li>
         <li>
-            <strong>MbnL</strong> - digit limit - number of digits that will cause limit_exceeded exception
+            <strong>MbnL</strong> - digit limit - maximal number of digits in integer part, more digits cause
+            limit_exceeded exception
             <br>some short expressions like "=9!!" or "=9^9^9" can have large results
             <br>MbnL can avoid high memory usage
-            <br>hint: some operations, like power, may exceed the limit even when the final result doesn't, because of
-            storing exact partial results
+            <br>hint: some operations, like power or square root, may exceed the limit even when the final result
+            doesn't, because of storing exact partial results
             <br>MbnL is also the maximal number of parts in split, when it is given as a number
             <ul>
                 <li>Default: 1000 (1k)</li>
             </ul>
         </li>
         <li>
-            <strong>MbnO</strong> - operations limit - approximation of time which will cause operations_limit exception
+            <strong>MbnO</strong> - operations limit - approximation of time of evaluating an expression, which will
+            cause operations_limit exception
             <br>some short expressions like "=sqrt(444!)" can have large results and take much time to
             evaluate
             <br>MbnO can avoid interface freeze or server overload
-            <br>hint: internal operation counter is reset every time any public function/constructor is called
-            <br><span class="monoInline">new Mbn("260!+a", {a: "=260!"})</span> - done at once, exception
-            <br><span class="monoInline">new Mbn("260!+a", {a: new Mbn("=260!")})</span> - 2 constructor calls
-            <br><span class="monoInline">(new Mbn("=260!")).div("=260!")</span> - constructor and function
+            <br>hint: limit applies only to expressions (calc, strings evaluated with MbnE or "="), each of them is
+            counted separately; direct calls like a.fact() or reduce() are not limited
+            <br><span class="monoInline">new Mbn("260!+a", {a: "=260!"})</span> - expression in vars is part of the
+            outer one, exception
+            <br><span class="monoInline">new Mbn("260!+a", {a: new Mbn("=260!")})</span> - 2 expressions
+            <br><span class="monoInline">(new Mbn("=260!")).div("=260!")</span> - 2 expressions
+            <br><span class="monoInline">(new Mbn(400)).fact()</span> - no expression, no limit, but "=400!" exceeds it
             <ul>
                 <li>Default: 1000000 (1M) - tens of milliseconds on modern hardware</li>
             </ul>
@@ -686,13 +691,13 @@ $hashChanged = ($hashCurrent !== FileHelper::getCachedHash());
                 <li><span class="monoInline">Mbn({toString:function(){return "x"}})</span></li>
             </ul>
         </li>
-        <li><span class="monoInline">mbn.limit_exceeded</span> - value reaches limit of digits from MbnL
+        <li><span class="monoInline">mbn.limit_exceeded</span> - value exceeds limit of digits from MbnL
             <ul>
                 <li>errorValues.v is MbnL, exact value which caused exception is unknown</li>
-                <li><span class="monoInline">new Mbn("=1000^1000")</span>, <span class="monoInline">(new Mbn(10)).pow(1001)</span></li>
+                <li><span class="monoInline">new Mbn("=1000^1000")</span>, <span class="monoInline">(new Mbn(10)).pow(1000)</span></li>
             </ul>
         </li>
-        <li><span class="monoInline">mbn.operations_limit</span> - calculations reached operations limit from MbnO
+        <li><span class="monoInline">mbn.operations_limit</span> - evaluated expression reached operations limit from MbnO
             <ul>
                 <li>errorValues.v is MbnO, exact value which caused exception is unknown</li>
                 <li><span class="monoInline">new Mbn("=400!")</span>, <span class="monoInline">new Mbn("=((445!/444!)!/444!)!")</span></li>
@@ -970,7 +975,35 @@ $hashChanged = ($hashCurrent !== FileHelper::getCachedHash());
     <div class="anchor" id="changelog"></div>
     <div class="title2">Changelog</div>
     <ul>
-        <li>??.??.???? - added MbnO - operations limit <strong>(1.53.0)</strong></li>
+        <li>30.11.2026 - added MbnO - operations limit for evaluated expressions <strong>(1.53.0)</strong></li>
+        <li>30.11.2026 - added JSON serialization, JS toJSON() and PHP JsonSerializable give the same string as
+            toString()</li>
+        <li>30.11.2026 - fixed rounding in sqrt and pow, last digit of sqrt was wrong in about 8% of cases
+            (sqrt(38) was 6.17), pow with negative exponent was rounded twice ("0.3^-5" was 409.47, not 411.52)</li>
+        <li>30.11.2026 - fixed pow with huge exponents, JS: "(-1)^(2^53+1)" was 1, PHP: "2^(2^64)" was 1</li>
+        <li>30.11.2026 - fixed format with lower MbnP, carry was lost ("9.5" with MbnP 0 was "0") and small negative
+            numbers gave "-0.00"</li>
+        <li>30.11.2026 - fixed digit limit, values with MbnL + 1 integer digits were allowed, mul threw limit_exceeded
+            when result fitted in MbnL</li>
+        <li>30.11.2026 - fixed constants, def accepted invalid names like "a b" and names that are not strings,
+            JS: def(null) was false, PHP: check ignored constants defined in derived class</li>
+        <li>30.11.2026 - split: fixed result for equal weights with mixed signs depending on sort stability,
+            number of parts given as a number is limited by MbnL</li>
+        <li>30.11.2026 - expressions: unary minus has lower precedence than power ("-2^2" is -4, not 4),
+            div_100 is no longer available</li>
+        <li>30.11.2026 - faster mul, div and sqrt, especially for long numbers, division by short numbers and %</li>
+        <li>30.11.2026 - public methods are no longer called internally, overriding them in a derived class changes
+            only direct calls, e.g. overridden add was used by calc and reduce</li>
+        <li>30.11.2026 - same errors in PHP and JS, PHP: MbnL 0 is invalid, invalid MbnE throws invalid_evaluating
+            (was invalid_evaluation with empty message), JS: Mbn({}) throws invalid_argument (was invalid_format),
+            reduce with non-string function name throws invalid_function</li>
+        <li>30.11.2026 - PHP: fixed error messages, array values in namespaced version, empty array was "[null]",
+            NAN warning on PHP 8.5+, error in translation callback did not fall back to default message on PHP 7+
+        </li>
+        <li>30.11.2026 - PHP: namespaced version (composer) 7-15% faster on PHP 7+, tested in strict mode
+            (strict_types)</li>
+        <li>30.11.2026 - fixed .d.ts: fact in reduce, prop, MbnErr, check with omitOptional, toJSON, bigint argument
+        </li>
         <li>09.02.2023 - added r0X references, JS: allow creating from bigint <strong>(1.52.1)</strong></li>
         <li>05.07.2022 - added multipart expressions <strong>(1.52.0)</strong></li>
         <li>05.07.2022 - JS: fixed ES3 compatibility, quoted access to properties with reserved names </li>

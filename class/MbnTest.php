@@ -46,6 +46,10 @@ class MbnOm1 extends Mbn {
     protected static $MbnO = -1;
 }
 
+class MbnO10k extends Mbn {
+    protected static $MbnO = 10000;
+}
+
 class MbnPfloat extends Mbn {
     protected static $MbnP = 2.0;
 }
