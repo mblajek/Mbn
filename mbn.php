@@ -1250,20 +1250,23 @@ class Mbn implements \JsonSerializable {
         if ($t->s === 0) {
             return $t;
         }
-        //start from 10^ceil(e/2) >= sqrt(t), where 10^(e-1) <= t < 10^e, also for t < 1
+        //start from s * 10^(c - 1) >= sqrt(t), where 10^(e-1) <= t < 10^e and c = floor(e/2), also for t < 1:
+        //for two leading digits d, t < (d + 1) * 10^(e - 2), so s = ceil(sqrt(d + 1)), or ceil(sqrt(10 * (d + 1)))
+        //for odd e; t = 100a ends with two zeros, so the second digit exists; mbnCarry splits s into digits
         for ($f = 0; $t->d[$f] === 0; $f++) {
         }
         $e = \count($t->d) - static::$MbnP - $f;
-        $c = ($e >= 0) ? (($e + 1) >> 1) : -((-$e) >> 1);
-        $r = static::mbnNew(1);
-        if ($c >= 0) {
-            for ($i = $c; $i > 0; $i--) {
-                $r->d[] = 0;
-            }
-        } else {
-            $r->d[0] = 0;
-            $r->d[-$c] = 1;
+        $c = $e >> 1;
+        $d = ($t->d[$f] * 10 + $t->d[$f + 1] + 1) * ((($e & 1) === 1) ? 10 : 1);
+        for ($s = 0; $s * $s < $d; $s++) {
         }
+        $r = static::mbnNew(1); //for s = 1, mbnCarry can only clear it
+        $r->d[0] = 0;
+        for ($i = $c; $i > 0; $i--) {
+            $r->d[] = 0;
+        }
+        $r->d[($c > 0) ? 1 : 1 - $c] = $s;
+        static::mbnCarry($r);
         $mbn5 = static::mbnNew(5);
         //in units of the last digit a step is r' = round((r + round(t / r)) / 2); it is never below
         //floor(sqrt(t)), and from r >= sqrt(t) it never increases, so r strictly decreases to a fixed point,

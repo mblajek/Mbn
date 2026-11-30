@@ -947,22 +947,25 @@ var Mbn = (function () {
                 return t;
             }
             var r, i;
-            //start from 10^ceil(e/2) >= sqrt(t), where 10^(e-1) <= t < 10^e, also for t < 1
+            //start from s * 10^(c - 1) >= sqrt(t), where 10^(e-1) <= t < 10^e and c = floor(e/2), also for t < 1:
+            //for two leading digits d, t < (d + 1) * 10^(e - 2), so s = ceil(sqrt(d + 1)), or ceil(sqrt(10 * (d + 1)))
+            //for odd e; t = 100a ends with two zeros, so the second digit exists; ppCarry splits s into digits
             var f = 0;
             while (t._d[f] === 0) {
                 f++;
             }
             var e = t._d.length - MbnP - f;
-            var c = (e >= 0) ? ((e + 1) >> 1) : -((-e) >> 1);
-            r = ppNewMbn(mbn1);
-            if (c >= 0) {
-                for (i = c; i > 0; i--) {
-                    r._d.push(0);
-                }
-            } else {
-                r._d[0] = 0;
-                r._d[-c] = 1;
+            var c = e >> 1, s;
+            var d = (t._d[f] * 10 + t._d[f + 1] + 1) * (((e & 1) === 1) ? 10 : 1);
+            for (s = 0; s * s < d; s++) {
             }
+            r = ppNewMbn(mbn1); //for _s = 1, ppCarry can only clear it
+            r._d[0] = 0;
+            for (i = c; i > 0; i--) {
+                r._d.push(0);
+            }
+            r._d[(c > 0) ? 1 : 1 - c] = s;
+            ppCarry(r);
             var mbn5 = ppNewInt(5), lastR;
             //in units of the last digit a step is r' = round((r + round(t / r)) / 2); it is never below
             //floor(sqrt(t)), and from r >= sqrt(t) it never increases, so r strictly decreases to a fixed point,
