@@ -533,25 +533,20 @@ var Mbn = (function () {
                     throwMbnErr("invalid_argument", n);
             }
         };
-        /**@param {function} fun
-         * @param {Array} argv
-         * @param {boolean=} nc
-         * @return {*}*/
-        var pfFun = function (fun, argv, nc) {
-            var argvMbn = [argv[0]];
-            for (var i = 1; i < argv.length; i++) {
-                var arg = argv[i];
-                argvMbn.push((ioMbn(arg) || nc) ? arg : ppNewAny(arg))
-            }
-            return fun.apply(null, argvMbn);
-        }
-        /**@param {function} fun
-         * @param {Array} argv
+        /**Argument of public function, object of this class is used without copying
+         * @param {*} b
+         * @return {Mbn}*/
+        var ppArg = function (b) {
+            return ioMbn(b) ? b : ppNewAny(b);
+        };
+        /**Result of public function, copied to a when m is true
+         * @param {Mbn} a
+         * @param {Mbn} r
          * @param {boolean=} m
          * @return {Mbn}*/
-        var ppFun = function (fun, argv, m) {
-            return ppNewMbn(pfFun(fun, argv), (m === true) ? argv[0] : null);
-        }
+        var ppSetReturn = function (a, r, m) {
+            return (m === true) ? ppNewMbn(r, a) : r;
+        };
         /**@param {Mbn} a
          * @param {Object|boolean=} o
          * @return {string}*/
@@ -662,12 +657,6 @@ var Mbn = (function () {
                 }
             }
             return true;
-        }
-        /**@param {Mbn} a
-         * @param {Mbn} b
-         * @return {Mbn}*/
-        var pfSet = function (a, b) {
-            return b
         }
         /**@param {Mbn} a
          * @param {Mbn} b
@@ -1215,9 +1204,10 @@ var Mbn = (function () {
         /**@param {string} fn
          * @param {*} arr
          * @param {*=} b
+         * @param {boolean} bset b is given, even as undefined
          * @return {Mbn|Array}
          */
-        var pfReduce = function (fn, arr, b) {
+        var pfReduce = function (fn, arr, b, bset) {
             if (typeof fn !== "string" || !own(fnReduce, fn)) {
                 throwMbnErr("reduce.invalid_function", fn);
             }
@@ -1234,7 +1224,7 @@ var Mbn = (function () {
             var r, i;
             var arrl = arr.length;
             var mode = (fn === "set") ? 0 : f.length;
-            var bmode = (arguments.length === 3) ? (ioArr(b) ? 2 : 1) : 0;
+            var bmode = bset ? (ioArr(b) ? 2 : 1) : 0;
             if (mode !== 2 && bmode !== 0) {
                 throwMbnErr("reduce.invalid_argument_count");
             }
@@ -1450,7 +1440,7 @@ var Mbn = (function () {
          * @return string
          */
         Mbn.prototype.toString = function () {
-            return pfFun(pfToString, [this]);
+            return pfToString(this);
         };
         /**Returns string value, used by JSON.stringify
          * @return {string}
@@ -1464,14 +1454,14 @@ var Mbn = (function () {
          * @return {string}
          */
         Mbn.prototype.format = function (opt) {
-            return pfFun(pfFormat, [this, opt], true);
+            return pfFormat(this, opt);
         };
         /**
          * Returns number value
          * @return {number}
          */
         Mbn.prototype.toNumber = function () {
-            return pfFun(pfToNumber, [this]);
+            return pfToNumber(this);
         };
         /**Compare value with b, a.cmp(b)<=0 means a<=b
          * @param {*=} b
@@ -1481,7 +1471,7 @@ var Mbn = (function () {
          * @throws {MbnErr} invalid argument format
          */
         Mbn.prototype.cmp = function (b, d) {
-            return pfFun(pfCmp, [this, b, d]);
+            return pfCmp(this, ppArg(b), (d === undefined) ? mbn0 : ppArg(d));
         };
         /**Returns if value equals b
          * @param {*} b
@@ -1491,13 +1481,13 @@ var Mbn = (function () {
          * @throws {MbnErr} invalid argument format
          */
         Mbn.prototype.eq = function (b, d) {
-            return pfFun(pfEq, [this, b, d]);
+            return pfEq(this, ppArg(b), (d === undefined) ? mbn0 : ppArg(d));
         };
         /**Returns if the number is integer
          * @return {boolean}
          */
         Mbn.prototype.isInt = function () {
-            return pfFun(pfIsInt, [this]);
+            return pfIsInt(this);
         };
         /**Sets value from b
          * @param {*} b
@@ -1505,7 +1495,7 @@ var Mbn = (function () {
          * @throws {MbnErr} invalid argument format
          */
         Mbn.prototype.set = function (b) {
-            return ppFun(pfSet, [this, b], true);
+            return ppSetReturn(this, ppArg(b), true);
         };
         /**Add b to value
          * @param {*} b
@@ -1514,7 +1504,7 @@ var Mbn = (function () {
          * @throws {MbnErr} invalid argument format
          */
         Mbn.prototype.add = function (b, m) {
-            return ppFun(pfAdd, [this, b], m);
+            return ppSetReturn(this, pfAdd(this, ppArg(b)), m);
         };
         /**Subtract b from value
          * @param {*} b
@@ -1523,7 +1513,7 @@ var Mbn = (function () {
          * @throws {MbnErr} invalid argument format
          */
         Mbn.prototype.sub = function (b, m) {
-            return ppFun(pfSub, [this, b], m);
+            return ppSetReturn(this, pfSub(this, ppArg(b)), m);
         };
         /**
          * Multiple value by b
@@ -1533,7 +1523,7 @@ var Mbn = (function () {
          * @throws {MbnErr} invalid argument format
          */
         Mbn.prototype.mul = function (b, m) {
-            return ppFun(pfMul, [this, b], m);
+            return ppSetReturn(this, pfMul(this, ppArg(b)), m);
         };
         /**Divide value by b
          * @param {*} b
@@ -1543,7 +1533,7 @@ var Mbn = (function () {
          * @throws {MbnErr} invalid argument format
          */
         Mbn.prototype.div = function (b, m) {
-            return ppFun(pfDiv, [this, b], m);
+            return ppSetReturn(this, pfDiv(this, ppArg(b)), m);
         };
         /**Modulo, remainder of division value by b, keep sign of value
          * @param {*} b
@@ -1553,7 +1543,7 @@ var Mbn = (function () {
          * @throws {MbnErr} invalid argument format
          */
         Mbn.prototype.mod = function (b, m) {
-            return ppFun(pfMod, [this, b], m);
+            return ppSetReturn(this, pfMod(this, ppArg(b)), m);
         };
         /**
          * Returns greatest integer value not greater than number
@@ -1561,27 +1551,27 @@ var Mbn = (function () {
          * @return {Mbn}
          */
         Mbn.prototype.floor = function (m) {
-            return ppFun(pfFloor, [this], m);
+            return ppSetReturn(this, pfFloor(this), m);
         };
         /**Round number to the closest integer value (half-up/away-from-zero)
          * @param {boolean=} m Modify original variable, default false
          * @return {Mbn} */
         Mbn.prototype.round = function (m) {
-            return ppFun(pfRound, [this], m);
+            return ppSetReturn(this, pfRound(this), m);
         };
         /**Absolute value
          * @param {boolean=} m Modify original variable, default false
          * @return {Mbn}
          */
         Mbn.prototype.abs = function (m) {
-            return ppFun(pfAbs, [this], m);
+            return ppSetReturn(this, pfAbs(this), m);
         };
         /**Additive inverse of value
          * @param {boolean=} m Modify original variable, default false
          * @return {Mbn}
          */
         Mbn.prototype.inva = function (m) {
-            return ppFun(pfInva, [this], m);
+            return ppSetReturn(this, pfInva(this), m);
         };
         /**Returns multiplicative inverse of value
          * @param {boolean=} m Modify original variable, default false
@@ -1589,21 +1579,21 @@ var Mbn = (function () {
          * @throws {MbnErr} division by zero
          */
         Mbn.prototype.invm = function (m) {
-            return ppFun(pfInvm, [this], m);
+            return ppSetReturn(this, pfInvm(this), m);
         };
         /**Returns lowest integer value not lower than value
          * @param {boolean=} m Modify original variable, default false
          * @return {Mbn}
          */
         Mbn.prototype.ceil = function (m) {
-            return ppFun(pfCeil, [this], m);
+            return ppSetReturn(this, pfCeil(this), m);
         };
         /**Returns integer part of number
          * @param {boolean=} m Modify original variable, default false
          * @return {Mbn}
          */
         Mbn.prototype.intp = function (m) {
-            return ppFun(pfIntp, [this], m);
+            return ppSetReturn(this, pfIntp(this), m);
         };
         /**Returns minimum from value and b
          * @param {*} b
@@ -1612,7 +1602,7 @@ var Mbn = (function () {
          * @throws {MbnErr} invalid argument format
          */
         Mbn.prototype.min = function (b, m) {
-            return ppFun(pfMin, [this, b], m);
+            return ppSetReturn(this, pfMin(this, ppArg(b)), m);
         };
         /**Returns maximum from value and b
          * @param {*} b
@@ -1621,7 +1611,7 @@ var Mbn = (function () {
          * @throws {MbnErr} invalid argument format
          */
         Mbn.prototype.max = function (b, m) {
-            return ppFun(pfMax, [this, b], m);
+            return ppSetReturn(this, pfMax(this, ppArg(b)), m);
         };
         /**Returns square root of value
          * @param {boolean=} m Modify original variable, default false
@@ -1629,14 +1619,14 @@ var Mbn = (function () {
          * @throws {MbnErr} square root of negative number
          */
         Mbn.prototype.sqrt = function (m) {
-            return ppFun(pfSqrt, [this], m);
+            return ppSetReturn(this, pfSqrt(this), m);
         };
         /**Returns sign from value, 1 - positive, -1 - negative, otherwise 0
          * @param {boolean=} m Modify original variable, default false
          * @return {Mbn}
          */
         Mbn.prototype.sgn = function (m) {
-            return ppFun(pfSgn, [this], m);
+            return ppSetReturn(this, pfSgn(this), m);
         };
         /**Returns value to the power of b, b must be integer
          * @param {*} b
@@ -1646,7 +1636,7 @@ var Mbn = (function () {
          * @throws {MbnErr} invalid argument format
          */
         Mbn.prototype.pow = function (b, m) {
-            return ppFun(pfPow, [this, b], m);
+            return ppSetReturn(this, pfPow(this, ppArg(b)), m);
         };
         /**Returns factorial, value must be non-negative integer
          * @param {boolean=} m Modify original variable, default false
@@ -1654,7 +1644,7 @@ var Mbn = (function () {
          * @throws {MbnErr} value is not non-negative integer
          */
         Mbn.prototype.fact = function (m) {
-            return ppFun(pfFact, [this], m);
+            return ppSetReturn(this, pfFact(this), m);
         }
         /**Split value to array of values, with same ratios as in given array, or to given number of parts, default 2
          * @param {Array|*=} ar Ratios array or number of parts, default 2
@@ -1663,7 +1653,7 @@ var Mbn = (function () {
          * @throws {MbnErr} invalid argument format
          */
         Mbn.prototype.split = function (ar) {
-            return pfFun(pfSplit, [this, ar], true);
+            return pfSplit(this, ar);
         };
         /**Properties of Mbn class
          * @return {Object} properties
@@ -1679,7 +1669,7 @@ var Mbn = (function () {
          * @throws {MbnErr} invalid argument format
          */
         Mbn.def = function (n, v) {
-            return pfFun(ppDef, [n, v].slice(0, arguments.length), true);
+            return ppDef(n, v);
         };
         /**Runs function on each element, returns:
          * single value for 2 argument function (arr[0].fn(arr[1]).fn(arr[2]), ..)
@@ -1694,7 +1684,7 @@ var Mbn = (function () {
          * @throws {MbnErr} invalid argument format
          */
         Mbn.reduce = function (fn, arr, b) {
-            return pfFun(pfReduce, [fn, arr, b].slice(0, arguments.length), true);
+            return pfReduce(fn, arr, b, arguments.length >= 3);
         };
         /**Evaluate expression
          * @param {string} exp Expression
@@ -1703,7 +1693,7 @@ var Mbn = (function () {
          * @throws {MbnErr} syntax error, operation error
          */
         Mbn.calc = function (exp, vars) {
-            return pfFun(pfCalcEval, [exp, vars], true);
+            return pfCalcEval(exp, vars);
         };
         /**Check expression, get names of used vars
          * @param {string} exp Expression
@@ -1711,7 +1701,7 @@ var Mbn = (function () {
          * @return {Array|boolean}
          */
         Mbn.check = function (exp, omitOptional) {
-            return pfFun(pfCalcCheck, [exp, omitOptional], true);
+            return pfCalcCheck(exp, omitOptional);
         }
         return Mbn;
     };

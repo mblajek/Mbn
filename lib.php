@@ -991,7 +991,8 @@ $hashChanged = ($hashCurrent !== FileHelper::getCachedHash());
             number of parts given as a number is limited by MbnL</li>
         <li>30.11.2026 - expressions: unary minus has lower precedence than power ("-2^2" is -4, not 4),
             div_100 is no longer available</li>
-        <li>30.11.2026 - faster mul, div and sqrt, especially for long numbers, division by short numbers and %</li>
+        <li>30.11.2026 - faster mul, div and sqrt, especially for long numbers, division by short numbers and %,
+            JS: less overhead of public methods, e.g. cmp</li>
         <li>30.11.2026 - public methods are no longer called internally, overriding them in a derived class changes
             only direct calls, e.g. overridden add was used by calc and reduce</li>
         <li>30.11.2026 - same errors in PHP and JS, PHP: MbnL 0 is invalid, invalid MbnE throws invalid_evaluating
