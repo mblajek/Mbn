@@ -282,6 +282,9 @@ var Mbn = (function () {
             //step overhead (calls, new objects, loop iteration) costs about as much as 8 digit operations
             oc += (n || 0) + 8;
             if (oc > ol) {
+                //expression ends here, an expression evaluated while the error is created (translation) is a new one,
+                //otherwise it would exceed the limit again, creating next error, endlessly
+                ol = Infinity;
                 throwMbnErr('operations_limit', MbnO);
             }
         }
@@ -1000,16 +1003,19 @@ var Mbn = (function () {
             n._s *= n._s;
             var rx = ppNewMbn(a);
             var i;
-            //local, as in PHP, it becomes the result
-            var mbn1 = ppNewInt(1);
-            if (pfCmp(pfAbs(rx), mbn1, mbn0) === 0) {
-                //(-1)^n and 1^n depend only on parity of n, which may be too big even for a number
+            //for a equal to its sign (-1, 0, 1) result depends only on sign and parity of n, which may have any number
+            //of digits: 0^n is 0 for positive n, 0^0 is 1
+            if (pfCmp(rx, pfSgn(rx), mbn0) === 0) {
+                if (rx._s === 0 && ns !== 0) {
+                    if (ns === -1) {
+                        throwMbnErr("div.zero_divisor");
+                    }
+                    return rx;
+                }
                 return ppNewInt((rx._s === -1 && n._d[n._d.length - MbnP - 1] % 2 === 1) ? -1 : 1);
             }
-            if (rx._s === 0 && ns === 1) {
-                return rx;
-            }
-            var ni = pfToNumber(n);
+            //local, as in PHP, it becomes the result
+            var mbn1 = ppNewInt(1);
             if (ns === -1 && pfCmp(pfAbs(rx), mbn1, mbn0) === -1) {
                 //for |a| < 1 with exact 1/a (0.5, 0.25, 0.1) power of 1/a is exact and much cheaper than (a * 10^dd)^n
                 var inv = pfDiv(mbn1, rx), one = ppNewMbn(mbn1);
@@ -1029,17 +1035,29 @@ var Mbn = (function () {
                 ppCarry(rx);
                 dd++;
             }
+            //n is halved as Mbn, of any size: for huge n the loop ends earlier, when the result is 0 or rx exceeds MbnL
+            var mbn5 = ppNewInt(5), rl;
             while (true) {
-                if (ni % 2 === 1) {
-                    r = pfMul(r, rx)
+                if (n._d[n._d.length - MbnP - 1] % 2 === 1) {
+                    r = pfMul(r, rx);
                     cdd += dd;
+                    //n becomes even, so halving below is exact
+                    n = pfSub(n, mbn1);
                 }
-                ni = Math.floor(ni / 2);
-                if (ni === 0) {
+                //division by 2 as multiplication by 5 and removing the last digit, exact for even n
+                n = pfMul(n, mbn5);
+                ppRoundLast(n);
+                if (n._s === 0) {
                     break;
                 }
                 rx = pfMul(rx, rx);
                 dd *= 2;
+                //next bits multiply r by this or higher power of a, so when the power (rx * 10^-dd, or its inverse
+                //for negative n) is below 10^-(MbnP + 1), the result is 0
+                rl = rx._d.length - MbnP;
+                if ((ns === 1) ? (dd - rl > MbnP) : (rl - dd > MbnP + 1)) {
+                    return ppNewInt(0);
+                }
             }
             if (ns === -1) {
                 //r is exactly a^n * 10^cdd, so a^-n = 10^cdd / r is rounded only once;

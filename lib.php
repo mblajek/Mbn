@@ -976,33 +976,26 @@ $hashChanged = ($hashCurrent !== FileHelper::getCachedHash());
     <div class="title2">Changelog</div>
     <ul>
         <li>30.11.2026 - added MbnO - operations limit for evaluated expressions <strong>(1.53.0)</strong></li>
-        <li>30.11.2026 - added JSON serialization, JS toJSON() and PHP JsonSerializable give the same string as
-            toString()</li>
-        <li>30.11.2026 - fixed rounding in sqrt and pow, last digit of sqrt was wrong in about 8% of cases
-            (sqrt(38) was 6.17), pow with negative exponent was rounded twice ("0.3^-5" was 409.47, not 411.52)</li>
-        <li>30.11.2026 - fixed pow with huge exponents, JS: "(-1)^(2^53+1)" was 1, PHP: "2^(2^64)" was 1</li>
-        <li>30.11.2026 - fixed format with lower MbnP, carry was lost ("9.5" with MbnP 0 was "0") and small negative
-            numbers gave "-0.00"</li>
-        <li>30.11.2026 - fixed digit limit, values with MbnL + 1 integer digits were allowed, mul threw limit_exceeded
-            when result fitted in MbnL</li>
-        <li>30.11.2026 - fixed constants, def accepted invalid names like "a b" and names that are not strings,
-            JS: def(null) was false, PHP: check ignored constants defined in derived class</li>
-        <li>30.11.2026 - split: fixed result for equal weights with mixed signs depending on sort stability,
-            number of parts given as a number is limited by MbnL</li>
-        <li>30.11.2026 - expressions: unary minus has lower precedence than power ("-2^2" is -4, not 4),
-            div_100 is no longer available</li>
-        <li>30.11.2026 - faster mul, div and sqrt, especially for long numbers, division by short numbers and %,
-            JS: less overhead of public methods, e.g. cmp</li>
-        <li>30.11.2026 - public methods are no longer called internally, overriding them in a derived class changes
-            only direct calls, e.g. overridden add was used by calc and reduce</li>
-        <li>30.11.2026 - same errors in PHP and JS, PHP: MbnL 0 is invalid, invalid MbnE throws invalid_evaluating
-            (was invalid_evaluation with empty message), JS: Mbn({}) throws invalid_argument (was invalid_format),
-            reduce with non-string function name throws invalid_function</li>
-        <li>30.11.2026 - PHP: fixed error messages, array values in namespaced version, empty array was "[null]",
-            NAN warning on PHP 8.5+, error in translation callback did not fall back to default message on PHP 7+
+        <li>30.11.2026 - added JSON serialization, gives the same string as toString()</li>
+        <li>30.11.2026 - fixed sqrt, last digit was wrong in about 8% of cases, e.g. sqrt(38) was 6.17</li>
+        <li>30.11.2026 - fixed pow, negative exponent was rounded twice ("0.3^-5" was 409.47), huge exponents gave 1
+            (JS: "(-1)^(2^53+1)", PHP: "2^(2^64)"), results below precision are 0 ("0.5^2000" threw an error)</li>
+        <li>30.11.2026 - fixed format with lower MbnP, carry was lost ("9.5" with MbnP 0 was "0"), "-0.00" appeared</li>
+        <li>30.11.2026 - fixed MbnL, MbnL + 1 integer digits were allowed, mul threw limit_exceeded when the result
+            fitted; it also limits split(n)</li>
+        <li>30.11.2026 - fixed split, result for equal weights with mixed signs depended on sort stability</li>
+        <li>30.11.2026 - fixed def, invalid names like "a b" or not strings were accepted, JS: def(null) was false,
+            PHP: check ignored constants defined in derived class</li>
+        <li>30.11.2026 - expressions: "-2^2" is -4 (power before unary minus), div_100 is no longer available</li>
+        <li>30.11.2026 - faster mul, div and sqrt, JS public methods, PHP namespaced version (composer) by 7-15%</li>
+        <li>30.11.2026 - overridden public methods in a derived class no longer affect calc, reduce and other methods
         </li>
-        <li>30.11.2026 - PHP: namespaced version (composer) 7-15% faster on PHP 7+, tested in strict mode
-            (strict_types)</li>
+        <li>30.11.2026 - same errors in PHP and JS, PHP: MbnL 0 is invalid, invalid MbnE throws invalid_evaluating
+            (was invalid_evaluation), JS: Mbn({}) throws invalid_argument, non-string reduce function name throws
+            invalid_function</li>
+        <li>30.11.2026 - PHP: fixed error messages with arrays (namespaced version, empty array was "[null]"), NAN
+            warning on PHP 8.5+, error in translation callback gives default message on PHP 7+; works with
+            strict_types</li>
         <li>30.11.2026 - fixed .d.ts: fact in reduce, prop, MbnErr, check with omitOptional, toJSON, bigint argument
         </li>
         <li>09.02.2023 - added r0X references, JS: allow creating from bigint <strong>(1.52.1)</strong></li>

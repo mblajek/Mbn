@@ -23,6 +23,10 @@ function displayResult(displayTestStatusOpt) {
         if (key === "mbn.sqrt.negative_value") {
             throw new TypeError("translation failed");
         }
+        if (key === "mbn.operations_limit") {
+            //expression in translation is evaluated after the exceeded one, not as its part
+            MbnO10k.calc("2+2");
+        }
     });
 
     var hasOwnProperty = {}.hasOwnProperty;

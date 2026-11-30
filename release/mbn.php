@@ -250,6 +250,9 @@ class Mbn implements \JsonSerializable {
         //step overhead (calls, new objects, loop iteration) costs about as much as 8 digit operations
         self::$oc += $n + 8;
         if (self::$oc > self::$ol) {
+            //expression ends here, an expression evaluated while the error is created (translation) is a new one,
+            //otherwise it would exceed the limit again, creating next error, endlessly
+            self::$ol = \INF;
             throw new MbnErr('operations_limit', static::$MbnO);
         }
     }
@@ -1338,17 +1341,19 @@ class Mbn implements \JsonSerializable {
         $ns = $n->s;
         $n->s *= $n->s;
         $rx = static::mbnNew($a);
-        //local, as in JS, it becomes the result
-        $mbn1 = static::mbnNew(1);
-        if (static::mbnCmp(static::mbnAbs($rx), $mbn1) === 0) {
-            //(-1)^n and 1^n depend only on parity of n, which may be too big even for a float
+        //for a equal to its sign (-1, 0, 1) result depends only on sign and parity of n, which may have any number
+        //of digits: 0^n is 0 for positive n, 0^0 is 1
+        if (static::mbnCmp($rx, static::mbnSgn($rx)) === 0) {
+            if ($rx->s === 0 && $ns !== 0) {
+                if ($ns === -1) {
+                    throw new MbnErr('div.zero_divisor');
+                }
+                return $rx;
+            }
             return static::mbnNew(($rx->s === -1 && $n->d[\count($n->d) - static::$MbnP - 1] % 2 === 1) ? -1 : 1);
         }
-        if ($rx->s === 0 && $ns === 1) {
-            return $rx;
-        }
-        //float like in JS, (int) would wrap exponents above PHP_INT_MAX
-        $ni = (float)static::mbnToString($n, static::$MbnP, '.');
+        //local, as in JS, it becomes the result
+        $mbn1 = static::mbnNew(1);
         if ($ns === -1 && static::mbnCmp(static::mbnAbs($rx), $mbn1) === -1) {
             //for |a| < 1 with exact 1/a (0.5, 0.25, 0.1) power of 1/a is exact and much cheaper than (a * 10^dd)^n
             $inv = static::mbnDiv($mbn1, $rx);
@@ -1369,17 +1374,29 @@ class Mbn implements \JsonSerializable {
             static::mbnCarry($rx);
             $dd++;
         }
+        //n is halved as Mbn, of any size: for huge n the loop ends earlier, when the result is 0 or rx exceeds MbnL
+        $mbn5 = static::mbnNew(5);
         while (true) {
-            if (\fmod($ni, 2) === 1.0) {
+            if ($n->d[\count($n->d) - static::$MbnP - 1] % 2 === 1) {
                 $r = static::mbnMul($r, $rx);
                 $cdd += $dd;
+                //n becomes even, so halving below is exact
+                $n = static::mbnSub($n, $mbn1);
             }
-            $ni = \floor($ni / 2);
-            if ($ni === 0.0) {
+            //division by 2 as multiplication by 5 and removing the last digit, exact for even n
+            $n = static::mbnMul($n, $mbn5);
+            static::mbnRoundLast($n);
+            if ($n->s === 0) {
                 break;
             }
             $rx = static::mbnMul($rx, $rx);
             $dd *= 2;
+            //next bits multiply r by this or higher power of a, so when the power (rx * 10^-dd, or its inverse
+            //for negative n) is below 10^-(MbnP + 1), the result is 0
+            $rl = \count($rx->d) - static::$MbnP;
+            if (($ns === 1) ? ($dd - $rl > static::$MbnP) : ($rl - $dd > static::$MbnP + 1)) {
+                return static::mbnNew(0);
+            }
         }
         if ($ns === -1) {
             //r is exactly a^n * 10^cdd, so a^-n = 10^cdd / r is rounded only once;

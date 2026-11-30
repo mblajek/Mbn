@@ -61,6 +61,10 @@ MbnErr::translate(function ($key, $value) {
     if ($key === 'mbn.sqrt.negative_value') {
         return @(1 % 0); // DivisionByZeroError (an Error, not an Exception) on PHP 7+, false on 5.x
     }
+    if ($key === 'mbn.operations_limit') {
+        // expression in translation is evaluated after the exceeded one, not as its part
+        Mbn::calc('2+2');
+    }
     return null;
 });
 
