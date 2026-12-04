@@ -474,8 +474,9 @@ $hashChanged = ($hashCurrent !== FileHelper::getCachedHash());
             limit_exceeded exception
             <br>some short expressions like "=9!!" or "=9^9^9" can have large results
             <br>MbnL can avoid high memory usage
-            <br>hint: some operations, like power or square root, may exceed the limit even when the final result
-            doesn't, because of storing exact partial results
+            <br>hint: some operations may exceed the limit even when the final result doesn't, because of storing
+            exact partial results, especially power
+            <br>hint: MbnL lower than 10 is not recommended
             <br>MbnL is also the maximal number of parts in split, when it is given as a number
             <ul>
                 <li>Default: 1000 (1k)</li>
@@ -975,9 +976,11 @@ $hashChanged = ($hashCurrent !== FileHelper::getCachedHash());
     <div class="anchor" id="changelog"></div>
     <div class="title2">Changelog</div>
     <ul>
-        <li>30.11.2026 - added MbnO - operations limit for evaluated expressions <strong>(1.53.0)</strong></li>
+        <li>04.12.2026 - added MbnO - operations limit for evaluated expressions <strong>(1.53.0)</strong></li>
+        <li>04.12.2026 - PHP: fixed MbnP given as float could return "-0.00"</li>
         <li>30.11.2026 - added JSON serialization, gives the same string as toString()</li>
-        <li>30.11.2026 - fixed sqrt, last digit was wrong in about 8% of cases, e.g. sqrt(38) was 6.17</li>
+        <li>30.11.2026 - fixed sqrt, last digit was wrong in about 8% of cases, e.g. sqrt(38) was 6.17, values with
+            MbnL integer digits threw limit_exceeded</li>
         <li>30.11.2026 - fixed pow, negative exponent was rounded twice ("0.3^-5" was 409.47), huge exponents gave 1
             (JS: "(-1)^(2^53+1)", PHP: "2^(2^64)"), results below precision are 0 ("0.5^2000" threw an error)</li>
         <li>30.11.2026 - fixed format with lower MbnP, carry was lost ("9.5" with MbnP 0 was "0"), "-0.00" appeared</li>

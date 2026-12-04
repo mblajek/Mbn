@@ -29,6 +29,9 @@ https://mbn.li · https://github.com/mblajek/Mbn
 - Public methods only convert arguments (`mbnArg` / `ppArg`) and return through `mbnSetReturn` /
   `ppSetReturn`; private `mbn*` / `pf*` take Mbn objects of the same class, never scalars
   (`static::mbnNew(100)` / `ppNewInt(100)`). Private PHP code calls no public methods.
+- PHP reads precision through `static::intMbnP()` (a local `$mbnP` when used more than once), never
+  `static::$MbnP`: an integral float like `2.0` is valid and breaks `===`, array indexes and int
+  parameters in strict mode. Only `prop()` reads it raw, to validate it.
 - No closures in `mbn.php`: on PHP 5.4–5.6 a closure created in a static method gets the derived
   class scope and cannot call private methods. Pass a private static method instead
   (`[\get_called_class(), 'mbnSplitAsc']`).

@@ -1,4 +1,4 @@
-<?php /* Mbn v1.53.0 / 30.11.2026 | https://mbn.li | Copyright (c) 2016-2026 Mikołaj Błajek | https://mbn.li/LICENSE */
+<?php /* Mbn v1.53.0 / 04.12.2026 | https://mbn.li | Copyright (c) 2016-2026 Mikołaj Błajek | https://mbn.li/LICENSE */
 namespace Mbn;
 class MbnErr extends \Exception {
     /* Common error message object */

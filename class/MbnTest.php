@@ -54,6 +54,10 @@ class MbnPfloat extends Mbn {
     protected static $MbnP = 2.0;
 }
 
+class MbnP0float extends Mbn {
+    protected static $MbnP = 0.0;
+}
+
 MbnErr::translate(function ($key, $value) {
     if ($key === 'mbn.invalid_argument') {
         return str_replace('%a%', $value['v'], 'Niepoprawny argument %a% dla konstruktora %v%');

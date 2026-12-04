@@ -931,13 +931,16 @@ var Mbn = (function () {
         /**@param {Mbn} a
          * @return {Mbn}*/
         var pfSqrt = function (a) {
-            var t = pfMul(a, ppNewInt(100));
-            if (t._s === -1) {
+            if (a._s === -1) {
                 throwMbnErr("sqrt.negative_value", a);
             }
+            var t = ppNewMbn(a);
             if (t._s === 0) {
                 return t;
             }
+            //t = 100a gives one more digit of the result, shifted, not multiplied: it may have MbnL + 2 integer digits
+            t._d.push(0, 0);
+            ppCarry(t, 2);
             var r, i;
             //start from s * 10^(c - 1) >= sqrt(t), where 10^(e-1) <= t < 10^e and c = floor(e/2), also for t < 1:
             //for two leading digits d, t < (d + 1) * 10^(e - 2), so s = ceil(sqrt(d + 1)), or ceil(sqrt(10 * (d + 1)))
@@ -974,12 +977,12 @@ var Mbn = (function () {
             for (i = 0; i < MbnP; i++) {
                 t2._d.push(0);
             }
-            ppCarry(t2, MbnP);
+            ppCarry(t2, MbnP + 2);
             var ulp = ppNewInt(0);
             ulp._d[ulp._d.length - 1] = 1;
             ulp._s = 1;
-            //square of the fixed point may have one integer digit more than t, e.g. 100^2 for t = 9900
-            while (pfCmp(pfMulExact(r, r, 1), t2, mbn0) === 1) {
+            //square of the fixed point may have one integer digit more than t, e.g. 100^2 for t = 9900, so MbnL + 3
+            while (pfCmp(pfMulExact(r, r, 3), t2, mbn0) === 1) {
                 r = pfSub(r, ulp);
             }
             ppRoundLast(r);
